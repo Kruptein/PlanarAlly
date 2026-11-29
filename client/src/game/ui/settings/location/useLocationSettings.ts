@@ -16,6 +16,9 @@ export function useLocationSettings<T extends keyof LocationOptions>(
             ).value;
         },
         set(value: LocationOptions[T] | undefined) {
+            // A cleared number input gives an empty string through v-model.number
+            const isNumeric = typeof locationSettingsState.raw[setting].default === "number";
+            if (isNumeric && value !== undefined && (typeof value !== "number" || !Number.isFinite(value))) return;
             locationSettingsSystem.getSetter(setting)(value, location.value, true);
         },
     });

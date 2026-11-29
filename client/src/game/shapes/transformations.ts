@@ -302,9 +302,12 @@ function createShapeInstanceFromCore(compact: CompactForm): IShape | undefined {
             const asset = subShape as AssetRectCompactCore;
             const img = new Image(asset.width, asset.height);
             img.src = getImageSrcFromHash(asset.assetHash);
-            sh = new Asset(img, refPoint, asset.width, asset.height, asset.assetId, asset.assetHash, { uuid });
+            const assetInstance = new Asset(img, refPoint, asset.width, asset.height, asset.assetId, asset.assetHash, {
+                uuid,
+            });
+            sh = assetInstance;
             img.onload = () => {
-                (sh as Asset).setLoaded();
+                assetInstance.setLoaded();
             };
         } else if (core.type_ === "fontawesome") {
             const fontAwesome = subShape as FontAwesomeCompactCore;

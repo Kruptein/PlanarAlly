@@ -34,7 +34,7 @@ export interface ILayer {
     getShapes: (options: { onlyInView: boolean }) => readonly IShape[];
     hide: () => void;
     invalidate: (skipLightUpdate: boolean) => void;
-    updateView: () => void;
+    updateView: (options?: { force?: boolean }) => void;
     isValid: () => boolean;
     moveShapeOrder: (shape: IShape, destinationIndex: number, sync: SyncMode) => void;
     pushShapes: (...shapes: IShape[]) => void;

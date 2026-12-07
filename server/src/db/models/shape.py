@@ -21,9 +21,11 @@ if TYPE_CHECKING:
     from .note_shape import NoteShape
     from .polygon import Polygon
     from .rect import Rect
+    from .room import Room
     from .shape_custom_data import ShapeCustomData
     from .shape_data_block import ShapeDataBlock
     from .shape_owner import ShapeOwner
+    from .shape_template import ShapeTemplate
     from .shape_type import ShapeType
     from .text import Text
     from .tracker import Tracker
@@ -45,6 +47,7 @@ class Shape(BaseDbModel):
     data_blocks: SelectSequence["ShapeDataBlock"]
     custom_data: SelectSequence["ShapeCustomData"]
     notes: SelectSequence["NoteShape"]
+    templates: SelectSequence["ShapeTemplate"]
 
     uuid = cast(str, TextField(primary_key=True))
     layer = cast(
@@ -117,6 +120,15 @@ class Shape(BaseDbModel):
     @property
     def character(self) -> "Character | None":
         return self.characters.first()
+
+    @property
+    def room(self) -> "Room | None":
+        if self.layer is not None:
+            return cast("Room", self.layer.floor.location.room)
+        # Shapes without a layer are characters that are not placed on any map, or shape templates
+        if character := self.character:
+            return character.campaign
+        return None
 
     @property
     def subtype(self) -> "ShapeType":

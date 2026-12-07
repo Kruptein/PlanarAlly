@@ -62,9 +62,19 @@ async def get_shape(sid: str, shape_id: str):
     """
     pr: PlayerRoom = game_state.get(sid)
 
-    shape = Shape.get_by_id(shape_id)
+    shape = Shape.get_or_none(Shape.uuid == shape_id)
+    if shape is None or not _can_get_shape(shape, pr):
+        logger.warning(f"{pr.player.name} attempted to get a shape they have no access to")
+        return None
 
     return {"shape": transform_shape(shape, pr)}
+
+
+def _can_get_shape(shape: Shape, pr: PlayerRoom) -> bool:
+    # Templates are not tied to a room, but to the assets they are made for
+    if any(template.asset.has_entry_with_access(pr.player, right="view") for template in shape.templates):
+        return True
+    return shape.room == pr.room and (pr.role == Role.DM or has_ownership(shape, pr, edit=True))
 
 
 @sio.on("Shape.Add", namespace=GAME_NS)

@@ -59,6 +59,7 @@ tech changes will usually be stripped from release notes for the public
 
 ### Fixed
 
+-   [server] Full shape info could be requested for any shape, regardless of room or access
 -   Shapes moved into view (e.g. dropping an off-screen character) sometimes only appeared after panning
 -   Stats recorded while an export was running, or after a failed export chunk, were never exported
 -   Shape images in the initiative list, dice tool and vision tool didn't update when the shape's asset changed (e.g. loading a variant)

@@ -717,11 +717,15 @@ function n(e: any): number {
                     </div>
                 </div>
             </div>
-            <div v-else>
+            <div v-else id="initiative-bar-player">
                 <div class="initiative-round-display">
                     <div>{{ t("game.ui.initiative.round_N") }}</div>
                     <RollingCounter :value="initiativeState.reactive.roundCounter" :fixed-width="2" />
                 </div>
+                <button v-if="owns()" id="initiative-end-turn" @click="nextTurn">
+                    {{ t("game.ui.initiative.end_turn") }}
+                    <font-awesome-icon icon="chevron-right" />
+                </button>
             </div>
             <div id="initiative-settings" :title="t('game.ui.initiative.settings')" @click="openSettings">
                 <font-awesome-icon icon="cog" />
@@ -1181,6 +1185,42 @@ function n(e: any): number {
         font-size: 85%;
         div {
             margin: 0 2px;
+        }
+    }
+}
+
+#initiative-bar-player {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+
+    .initiative-round-display {
+        margin-bottom: 0;
+    }
+
+    #initiative-end-turn {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        margin: 8px 0 10px;
+        padding: 6px 16px;
+        border: none;
+        border-radius: 5px;
+        background-color: #82c8a0;
+        color: white;
+        font-weight: bold;
+        cursor: pointer;
+        transition:
+            transform 0.1s linear,
+            background-color 0.1s linear;
+
+        &:hover {
+            background-color: #5fae82;
+            transform: scale(105%);
+        }
+        &:active {
+            transform: scale(100%);
         }
     }
 }

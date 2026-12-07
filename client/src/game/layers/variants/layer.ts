@@ -5,6 +5,7 @@ import { g2l, l2g, l2gz } from "../../../core/conversions";
 import { Ray, cloneP, toLP } from "../../../core/geometry";
 import type { LocalId } from "../../../core/id";
 import { InvalidationMode, SyncMode, UI_SYNC } from "../../../core/models/types";
+import { placeInSystems } from "../../../core/systems";
 import { callbackProvider } from "../../../core/utils";
 import { debugLayers } from "../../../localStorageHelpers";
 import { activeShapeStore } from "../../../store/activeShape";
@@ -268,6 +269,7 @@ export class Layer implements ILayer {
 
     addShape(shape: IShape, sync: SyncMode, invalidate: InvalidationMode): void {
         shape.setLayer(this.floor, this.name);
+        placeInSystems(shape.id);
 
         this.shapes.push(shape);
         this.addShapeToSectors(shape.id, shape.getAuraAABB());

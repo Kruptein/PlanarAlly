@@ -7,7 +7,7 @@ import type { Sync } from "../../../core/models/types";
 import { registerSystem } from "../../../core/systems";
 import type { ShapeSystem, SystemInformMode } from "../../../core/systems/models";
 import { coreStore } from "../../../store/core";
-import { getGlobalId, getShape } from "../../id";
+import { getGlobalId, getShape, isPlaced } from "../../id";
 import { floorSystem } from "../floors";
 import { gameState } from "../game/state";
 import { playerSystem } from "../players";
@@ -51,7 +51,9 @@ class AccessSystem implements ShapeSystem<AccessMap | undefined> {
         if ($.id === id) {
             this.loadState(id);
         }
+    }
 
+    place(id: LocalId): void {
         this._updateOwnedState(id);
     }
 
@@ -164,9 +166,11 @@ class AccessSystem implements ShapeSystem<AccessMap | undefined> {
         return playerAccess[access];
     }
 
+    // Owned tokens are map state (vision, token selection, ...), so only placed shapes count
     _updateOwnedState(id: LocalId): void {
+        const placed = isPlaced(id);
         for (const al of ACCESS_LEVELS) {
-            if (this._hasAccessTo(id, al)) {
+            if (placed && this._hasAccessTo(id, al)) {
                 this.addOwnedToken(id, al);
             } else {
                 this.removeOwnedToken(id, al);

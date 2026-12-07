@@ -50,6 +50,7 @@ tech changes will usually be stripped from release notes for the public
 -   [mods] Custom data in the shape dialog is split in tabs per mod, editing a mod's data has to be unlocked first
 -   [mods] Shape DataBlocks can by default only be read by users with edit access to the shape, existing shape DataBlocks are migrated to this default
 -   [tech] Initiative moved to the common systems setup, no longer using a legacy store
+-   [tech] Shape systems get a `place` hook when a shape is added to a layer; owned tokens only include placed shapes
 
 ### Removed
 

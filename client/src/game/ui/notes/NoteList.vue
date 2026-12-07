@@ -177,10 +177,17 @@ async function updateShapeFilter(): Promise<void> {
         uuid: GlobalId;
         name: string;
         assetHash: string;
+        locationId: number;
+        locationName: string;
     }[];
-    customFilterOptions.shapes = shapeFilters
-        .map(({ uuid, ...s }) => ({ ...s, id: uuid }))
-        .sort((a, b) => a.name.localeCompare(b.name));
+    const options = shapeFilters.map(({ uuid, ...s }) => ({ ...s, id: uuid }));
+    // The server only offers shapes in the active location, keep selected shapes from other locations
+    for (const option of customFilterOptions.shapes) {
+        if (filters.shapes.includes(option.id) && !options.some((o) => o.id === option.id)) options.push(option);
+    }
+    customFilterOptions.shapes = options.sort(
+        (a, b) => a.name.localeCompare(b.name) || a.locationName.localeCompare(b.locationName),
+    );
 }
 
 async function updateTagFilter(): Promise<void> {

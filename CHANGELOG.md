@@ -105,6 +105,8 @@ tech changes will usually be stripped from release notes for the public
 -   Players could resize shapes they did not own
 -   [server] Resizing an unknown shape raised an uncaught exception
 -   Dropping a character from another location placed its top-left corner at the cursor instead of its center
+-   Note shape filter showed an id after switching location
+-   Note shape filter listed shapes of notes you have no access to
 
 ## [2026.2]
 

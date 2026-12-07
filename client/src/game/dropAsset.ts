@@ -95,8 +95,9 @@ async function dropHelper(assetInfo: DropAssetInfo, location: GlobalPoint): Prom
                 layer: floorState.currentLayer.value!.name,
                 floor: floorState.currentFloor.value!.name,
                 location: locationSettingsState.raw.activeLocation,
-                x: location.x,
-                y: location.y,
+                // The target is the shape's refpoint (top-left), center it on the drop location like a loaded shape
+                x: location.x - character.width / 2,
+                y: location.y - character.height / 2,
             },
         });
     } else {

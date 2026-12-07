@@ -213,6 +213,14 @@
                     "client_settings": "Client Settings",
                     "no_characters": "No characters",
                     "no_players": "No players connected"
+                },
+                "Characters": {
+                    "actions": "Actions",
+                    "focus": "Go to character",
+                    "remove": "Remove character",
+                    "remove_title": "Character Removal",
+                    "remove_prompt": "Are you sure you wish to remove character {name}?",
+                    "not_placed": "Not on any map"
                 }
             },
             "NoteDialog": {

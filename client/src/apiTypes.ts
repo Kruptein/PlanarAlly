@@ -179,6 +179,9 @@ export interface ApiCharacter {
   shapeId: GlobalId;
   assetId: AssetId;
   assetHash: string;
+  width: number;
+  height: number;
+  locationId: number | null;
 }
 export interface ApiChatMessage {
   id: string;

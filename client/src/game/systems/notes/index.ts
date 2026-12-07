@@ -46,6 +46,9 @@ class NoteSystem implements ShapeSystem<NoteId[]> {
         $.shapeNotes.clear();
         $.currentNote = undefined;
         $.managerMode = NoteManagerMode.List;
+        // Search results and shape filter options depend on the active location
+        $.refresh.searchQuery = true;
+        $.refresh.shapeFilter = true;
     }
 
     drop(id: LocalId): void {

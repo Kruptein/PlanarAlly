@@ -650,13 +650,27 @@ async def get_location_filters(sid: str):
 async def get_shape_filters(sid: str):
     pr: PlayerRoom = game_state.get(sid)
 
+    can_view_note = (Note.creator == pr.player) | (
+        ((NoteAccess.user == pr.player) | (NoteAccess.user >> None))  # type: ignore
+        & (NoteAccess.can_view == True)
+    )
+
     shape_options_query = (
-        NoteShape.select(Shape.uuid, Shape.name, Asset.file_hash.alias("assetHash"))  # pyright: ignore[reportAttributeAccessIssue]
+        NoteShape.select(
+            Shape.uuid,
+            Shape.name,
+            Asset.file_hash.alias("assetHash"),  # pyright: ignore[reportAttributeAccessIssue]
+            Location.id.alias("locationId"),  # pyright: ignore[reportAttributeAccessIssue]
+            Location.name.alias("locationName"),  # pyright: ignore[reportAttributeAccessIssue]
+        )
         .join(Shape, on=(NoteShape.shape_id == Shape.uuid))
         .join(AssetRect, on=(Shape.uuid == AssetRect.shape_id))
         .join(Asset, on=(AssetRect.asset_id == Asset.id))
-        .join(ShapeRoomView, on=(Shape.uuid == ShapeRoomView.shape_id))
-        .where(ShapeRoomView.location_id == pr.active_location.id)
+        .join_from(NoteShape, ShapeRoomView, on=(NoteShape.shape_id == ShapeRoomView.shape_id))
+        .join(Location, on=(ShapeRoomView.location_id == Location.id))
+        .join_from(NoteShape, Note, on=(NoteShape.note_id == Note.uuid))
+        .join_from(NoteShape, NoteAccess, JOIN.LEFT_OUTER, on=(NoteShape.note_id == NoteAccess.note_id))
+        .where((ShapeRoomView.location_id == pr.active_location.id) & can_view_note)
         .group_by(NoteShape.shape_id)
         .dicts()
     )

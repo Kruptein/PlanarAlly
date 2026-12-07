@@ -493,6 +493,18 @@ async def set_text_value(sid: str, raw_data: Any):
     await _send_game("Shape.Text.Value.Set", data, room=pr.active_location.get_path(), skip_sid=sid)
 
 
+def _get_resizable_shape(pr: PlayerRoom, uuid: str) -> Shape | None:
+    # The shape can be gone (e.g. deleted by someone else) or never have been persisted (rejected Shape.Add)
+    shape = Shape.get_or_none(Shape.uuid == uuid)
+    if shape is None:
+        logger.warning(f"User {pr.player.name} attempted to resize a shape with unknown uuid ({uuid}).")
+        return None
+    if not has_ownership(shape, pr, edit=True):
+        logger.warning(f"User {pr.player.name} attempted to resize a shape it does not own.")
+        return None
+    return shape
+
+
 @sio.on("Shape.Rect.Size.Update", namespace=GAME_NS)
 @auth.login_required(app, sio, "game")
 async def update_rect_size(sid: str, raw_data: Any):
@@ -505,17 +517,16 @@ async def update_rect_size(sid: str, raw_data: Any):
         return
 
     if not data.temporary:
-        shape: AssetRect | Rect | FontAwesome
-        try:
-            shape = AssetRect.get_by_id(data.uuid)
-        except AssetRect.DoesNotExist:
-            try:
-                shape = Rect.get_by_id(data.uuid)
-            except Rect.DoesNotExist:
-                shape = FontAwesome.get_by_id(data.uuid)
-        shape.width = data.w
-        shape.height = data.h
-        shape.save()
+        shape = _get_resizable_shape(pr, data.uuid)
+        if shape is None:
+            return
+        subshape = shape.subtype
+        if not isinstance(subshape, AssetRect | Rect | FontAwesome):
+            logger.warning(f"User {pr.player.name} attempted to rect-resize a {shape.type_} shape ({data.uuid}).")
+            return
+        subshape.width = data.w
+        subshape.height = data.h
+        subshape.save()
 
     await _send_game("Shape.Rect.Size.Update", data, room=pr.active_location.get_path(), skip_sid=sid)
 
@@ -528,13 +539,15 @@ async def update_circle_size(sid: str, raw_data: Any):
     pr: PlayerRoom = game_state.get(sid)
 
     if not data.temporary:
-        shape: Circle | CircularToken
-        try:
-            shape = CircularToken.get_by_id(data.uuid)
-        except CircularToken.DoesNotExist:
-            shape = Circle.get_by_id(data.uuid)
-        shape.radius = data.r
-        shape.save()
+        shape = _get_resizable_shape(pr, data.uuid)
+        if shape is None:
+            return
+        subshape = shape.subtype
+        if not isinstance(subshape, Circle | CircularToken):
+            logger.warning(f"User {pr.player.name} attempted to circle-resize a {shape.type_} shape ({data.uuid}).")
+            return
+        subshape.radius = data.r
+        subshape.save()
 
     await _send_game(
         "Shape.Circle.Size.Update",
@@ -552,10 +565,15 @@ async def update_text_size(sid: str, raw_data: Any):
     pr: PlayerRoom = game_state.get(sid)
 
     if not data.temporary:
-        shape = Text.get_by_id(data.uuid)
-
-        shape.font_size = data.font_size
-        shape.save()
+        shape = _get_resizable_shape(pr, data.uuid)
+        if shape is None:
+            return
+        subshape = shape.subtype
+        if not isinstance(subshape, Text):
+            logger.warning(f"User {pr.player.name} attempted to text-resize a {shape.type_} shape ({data.uuid}).")
+            return
+        subshape.font_size = data.font_size
+        subshape.save()
 
     await _send_game("Shape.Text.Size.Update", data, room=pr.active_location.get_path(), skip_sid=sid)
 

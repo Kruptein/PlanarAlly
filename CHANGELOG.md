@@ -101,6 +101,8 @@ tech changes will usually be stripped from release notes for the public
 -   An asset folder that was shared with edit rights was accidentally preventing the invitee from viewing sub-folders
 -   Asset breadcrumbs where wrongly shown for shared folders
 -   Asset urls were similarly using the wrong path structure and would not work when refreshing
+-   Players could resize shapes they did not own
+-   [server] Resizing an unknown shape raised an uncaught exception
 
 ## [2026.2]
 

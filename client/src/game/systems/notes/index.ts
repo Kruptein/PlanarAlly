@@ -6,7 +6,7 @@ import type { GlobalId, LocalId } from "../../../core/id";
 import { registerSystem } from "../../../core/systems";
 import type { ShapeSystem, SystemInformMode } from "../../../core/systems/models";
 import { word2color } from "../../../core/utils";
-import { getGlobalId, getLocalId, getShape, knownId } from "../../id";
+import { getGlobalId, getPlacedId, getShape } from "../../id";
 import type { IAsset } from "../../interfaces/shapes/asset";
 import { FontAwesomeIcon } from "../../shapes/variants/fontAwesomeIcon";
 
@@ -432,11 +432,6 @@ class NoteSystem implements ShapeSystem<NoteId[]> {
             mutable.iconShapes.set(noteId, [icon.id]);
         }
     }
-}
-
-function getPlacedId(shape: GlobalId): LocalId | undefined {
-    const id = getLocalId(shape, false);
-    return id !== undefined && knownId(id) ? id : undefined;
 }
 
 export const noteSystem = new NoteSystem();

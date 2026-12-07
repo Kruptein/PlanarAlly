@@ -98,6 +98,17 @@ export function getShape(local: LocalId): IShape | undefined {
     return idMap.get(local);
 }
 
+// A shape instance is not necessarily on the map (e.g. while it's being created),
+// use this instead of `getShape(id) !== undefined` when the shape has to be on a layer in the current location
+export function isPlaced(local: LocalId): boolean {
+    return idMap.get(local)?.layer !== undefined;
+}
+
+export function getPlacedId(global: GlobalId): LocalId | undefined {
+    const local = getLocalId(global, false);
+    return local !== undefined && isPlaced(local) ? local : undefined;
+}
+
 export function getShapeFromGlobal(global: GlobalId): IShape | undefined {
     const local = getLocalId(global);
     return local === undefined ? undefined : getShape(local);

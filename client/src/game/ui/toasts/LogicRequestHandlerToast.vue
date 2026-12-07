@@ -3,7 +3,7 @@ import { computed } from "vue";
 
 import type { LogicDoorRequest, LogicRequestInfo, LogicTeleportRequest } from "../../../apiTypes";
 import { sendDeclineRequest } from "../../api/emits/logic";
-import { getLocalId, getShapeFromGlobal } from "../../id";
+import { getPlacedId, getShapeFromGlobal } from "../../id";
 import { setCenterPosition } from "../../position";
 import { floorSystem } from "../../systems/floors";
 import { doorSystem } from "../../systems/logic/door";
@@ -37,18 +37,18 @@ async function accept(): Promise<void> {
 }
 
 function approveDoor(request: LogicDoorRequest): void {
-    const shape = getLocalId(request.door);
+    const shape = getPlacedId(request.door);
     if (shape === undefined) return;
     doorSystem.toggleDoor(shape);
 }
 
 async function approveTp(request: LogicTeleportRequest): Promise<void> {
-    const shape = getLocalId(request.fromZone);
+    const shape = getPlacedId(request.fromZone);
     if (shape === undefined) return;
     await teleport(
         shape,
         request.toZone,
-        request.transfers.map((t) => getLocalId(t)!),
+        request.transfers.map((t) => getPlacedId(t)).filter((t) => t !== undefined),
     );
 }
 

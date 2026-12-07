@@ -11,6 +11,8 @@ import { useModal } from "../../../core/plugins/modals/plugin";
 import { locationStore } from "../../../store/location";
 import { sendLocationChange } from "../../api/emits/location";
 import type { DropAssetInfo } from "../../dropAsset";
+import { isPlaced } from "../../id";
+import type { IShape } from "../../interfaces/shape";
 import type { IAsset } from "../../interfaces/shapes/asset";
 import { setCenterPosition } from "../../position";
 import { characterSystem } from "../../systems/characters";
@@ -92,16 +94,21 @@ function dragStart(event: DragEvent, charId: CharacterId): void {
     );
 }
 
+function getPlacedShape(charId: CharacterId): IShape | undefined {
+    const shape = characterSystem.getShape(charId);
+    return shape !== undefined && isPlaced(shape.id) ? shape : undefined;
+}
+
 /** The location to switch to before the character can be focused, undefined if no switch is needed or possible */
 function getFocusLocation(charId: CharacterId): number | undefined {
-    if (!gameState.raw.isDm || characterSystem.getShape(charId) !== undefined) return undefined;
+    if (!gameState.raw.isDm || getPlacedShape(charId) !== undefined) return undefined;
     const locationId = characterState.raw.characters.get(charId)?.locationId ?? null;
     if (locationId === null || locationId === locationSettingsState.raw.activeLocation) return undefined;
     return locationId;
 }
 
 function canFocus(charId: CharacterId): boolean {
-    return characterSystem.getShape(charId) !== undefined || getFocusLocation(charId) !== undefined;
+    return getPlacedShape(charId) !== undefined || getFocusLocation(charId) !== undefined;
 }
 
 // The floors of a location are added asynchronously and in no fixed order,
@@ -109,7 +116,7 @@ function canFocus(charId: CharacterId): boolean {
 function focusOnceLoaded(charId: CharacterId): void {
     const deadline = performance.now() + 10_000;
     const check = (): void => {
-        if (gameState.raw.boardInitialized && characterSystem.getShape(charId) !== undefined) focus(charId);
+        if (gameState.raw.boardInitialized && getPlacedShape(charId) !== undefined) focus(charId);
         else if (performance.now() < deadline) requestAnimationFrame(check);
     };
     requestAnimationFrame(check);
@@ -124,7 +131,7 @@ function goTo(charId: CharacterId): void {
 }
 
 function focus(charId: CharacterId): void {
-    const shape = characterSystem.getShape(charId);
+    const shape = getPlacedShape(charId);
     if (shape === undefined) return;
 
     if (shape.floorId !== undefined) floorSystem.selectFloor({ id: shape.floorId }, true);

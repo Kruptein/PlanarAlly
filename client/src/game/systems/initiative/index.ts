@@ -3,7 +3,7 @@ import type { GlobalId, LocalId } from "../../../core/id";
 import { registerSystem } from "../../../core/systems";
 import type { ShapeSystem, SystemInformMode } from "../../../core/systems/models";
 import { i18n } from "../../../i18n";
-import { getGlobalId, getLocalId, getShape } from "../../id";
+import { getGlobalId, getLocalId, getPlacedId, getShape } from "../../id";
 import { setCenterPosition } from "../../position";
 import { accessSystem } from "../access";
 import { accessState } from "../access/state";
@@ -51,13 +51,6 @@ function getDefaultEffect(): InitiativeEffect {
 function getDefaultTimedEffect(): InitiativeEffect {
     const name = i18n.global.t("game.ui.initiative.new_effect");
     return { name, turns: "10", highlightsActor: false, updateTiming: InitiativeEffectUpdateTiming.TurnEnd };
-}
-
-// Actors only get a localId while their shape is present, the UI relies on this to react to shapes being added or removed
-function getPresentLocalId(globalId: GlobalId): LocalId | undefined {
-    const localId = getLocalId(globalId, false);
-    if (localId === undefined || getShape(localId) === undefined) return undefined;
-    return localId;
 }
 
 function updateActorEffects(turnDelta: number, actor: InitiativeData, timing?: InitiativeEffectUpdateTiming): void {
@@ -130,7 +123,8 @@ class InitiativeSystem implements ShapeSystem<CommonInitiativeData | undefined> 
         const initiativeData: InitiativeData[] = [];
         for (const d of data.data) {
             const { shape: globalId, ...shapeData } = d;
-            initiativeData.push({ ...shapeData, globalId, localId: getPresentLocalId(globalId) });
+            // Actors only get a localId while their shape is placed, the UI relies on this to react to shapes being added or removed
+            initiativeData.push({ ...shapeData, globalId, localId: getPlacedId(globalId) });
         }
         if ($.editLock !== undefined) $.newData = initiativeData;
         else $.locationData = initiativeData;
@@ -218,16 +212,14 @@ class InitiativeSystem implements ShapeSystem<CommonInitiativeData | undefined> 
 
         data.splice(index, 1);
         if (sync) sendInitiativeRemove(globalId);
+        if ($.editLock === globalId) this.unlock();
         // Remove highlight
-        const localId = getLocalId(globalId);
-        if (localId === undefined) return;
-        const shape = getShape(localId);
-        if (shape === undefined) return;
-        if (shape.showHighlight) {
+        const localId = getLocalId(globalId, false);
+        const shape = localId === undefined ? undefined : getShape(localId);
+        if (shape?.showHighlight === true) {
             shape.showHighlight = false;
             shape.layer?.invalidate(true);
         }
-        if ($.editLock === globalId) this.unlock();
     }
 
     clearEntries(sync: boolean): void {

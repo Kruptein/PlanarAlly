@@ -5,6 +5,7 @@ import { useI18n } from "vue-i18n";
 import type { ApiNote, ApiNoteRoom } from "../../../apiTypes";
 import { uuidv4 } from "../../../core/utils";
 import { coreStore } from "../../../store/core";
+import { getGlobalId } from "../../id";
 import { gameState } from "../../systems/game/state";
 import { noteSystem } from "../../systems/notes";
 import { noteState } from "../../systems/notes/state";
@@ -78,7 +79,8 @@ async function createNote(): Promise<void> {
         shapes: [],
     };
     await noteSystem.newNote(note, true);
-    if (noteState.raw.shapeFilter) noteSystem.attachShape(uuid, noteState.raw.shapeFilter, true);
+    const shape = noteState.raw.shapeFilter === undefined ? undefined : getGlobalId(noteState.raw.shapeFilter);
+    if (shape !== undefined) noteSystem.attachShape(uuid, shape, true);
 
     noteState.mutableReactive.currentNote = note.uuid;
     emit("mode", NoteManagerMode.Edit);

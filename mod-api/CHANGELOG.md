@@ -3,6 +3,9 @@
 ### Added
 - `systems.initiative` and `systemsState.initiative`, with the `InitiativeData`, `InitiativeEffect`, `InitiativeSort` and `InitiativeEffectUpdateTiming` types
 
+### Changed
+- `ClientNote.shapes` and the shape argument of `systems.notes.attachShape` / `systems.notes.removeShape` use `GlobalId` instead of `LocalId`, as notes can be linked to shapes in other locations
+
 ## [0.7.0]
 
 ### Added

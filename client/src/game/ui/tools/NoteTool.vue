@@ -2,6 +2,7 @@
 import { computed, onBeforeMount, ref, toRef } from "vue";
 import { useI18n } from "vue-i18n";
 
+import { getGlobalId } from "../../id";
 import { ToolName } from "../../models/tools";
 import { noteSystem } from "../../systems/notes";
 import { noteState } from "../../systems/notes/state";
@@ -38,8 +39,9 @@ function close(): void {
 function attach(): void {
     const note = noteState.raw.currentNote;
     const shape = selectedShape.value;
-    if (shape !== undefined && note !== undefined) {
-        noteSystem.attachShape(note, shape, true);
+    const globalId = shape === undefined ? undefined : getGlobalId(shape);
+    if (globalId !== undefined && note !== undefined) {
+        noteSystem.attachShape(note, globalId, true);
     }
     close();
 }

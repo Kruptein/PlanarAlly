@@ -9,7 +9,7 @@ import { useModal } from "../../../core/plugins/modals/plugin";
 import { mostReadable } from "../../../core/utils";
 import { coreStore } from "../../../store/core";
 import { socket } from "../../api/socket";
-import { getShape, knownId } from "../../id";
+import { getGlobalId, getShape } from "../../id";
 import { setCenterPosition } from "../../position";
 import { compendiumSystem } from "../../systems/compendium";
 import { rulePlugins } from "../../systems/compendium/markdown";
@@ -57,10 +57,7 @@ const canEdit = computed(() => {
 const localShapenotes = computed(() =>
     note.value === undefined
         ? []
-        : (noteState.reactive.shapeNotes
-              .get2(note.value.uuid)
-              ?.map((s) => ({ ...getProperties(s), id: s }))
-              ?.filter((s) => knownId(s.id)) ?? []),
+        : (noteState.reactive.shapeNotes.get2(note.value.uuid)?.map((s) => ({ ...getProperties(s), id: s })) ?? []),
 );
 
 const showOnHover = computed({
@@ -249,8 +246,9 @@ function addShape(): void {
 }
 
 function removeShape(shape: LocalId): void {
-    if (!note.value) return;
-    noteSystem.removeShape(note.value.uuid, shape, true);
+    const globalId = getGlobalId(shape);
+    if (!note.value || globalId === undefined) return;
+    noteSystem.removeShape(note.value.uuid, globalId, true);
 }
 
 const sortedRooms = computed(() => {

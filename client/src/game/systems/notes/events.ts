@@ -11,7 +11,6 @@ import type {
 import SingleButtonToastVue from "../../../core/components/toasts/SingleButtonToast.vue";
 import { coreStore } from "../../../store/core";
 import { socket } from "../../api/socket";
-import { getLocalId } from "../../id";
 
 import type { NoteId } from "./types";
 import { popoutNote } from "./ui";
@@ -74,14 +73,10 @@ socket.on("Note.Access.Remove", (data: ApiNoteSetString) => {
 });
 
 socket.on("Note.Shape.Add", (data: ApiNoteShape) => {
-    const id = getLocalId(data.shape_id);
-    if (id === undefined) return;
-    noteSystem.attachShape(data.note_id, id, false);
+    noteSystem.attachShape(data.note_id, data.shape_id, false);
 });
 socket.on("Note.Shape.Remove", (data: ApiNoteShape) => {
-    const id = getLocalId(data.shape_id);
-    if (id === undefined) return;
-    noteSystem.removeShape(data.note_id, id, false);
+    noteSystem.removeShape(data.note_id, data.shape_id, false);
 });
 
 socket.on("Note.ShowOnHover.Set", (data: ApiNoteSetBoolean) => {

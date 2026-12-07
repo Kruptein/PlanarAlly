@@ -400,15 +400,16 @@ export interface ClientNote {
   showIconOnShape: boolean;
   rooms: NoteRoom[];
   access: NoteAccess[];
-  shapes: LocalId[];
+  // Includes shapes in other locations
+  shapes: GlobalId[];
 }
 
 interface NoteSystem {
   setTitle(noteId: NoteId, title: string, sync: boolean): void;
   // `syncAfterDelay` debounces the server sync, e.g. while typing
   setText(noteId: NoteId, text: string, sync: boolean, syncAfterDelay?: boolean): void;
-  attachShape(noteId: NoteId, shape: LocalId, sync: boolean): void;
-  removeShape(noteId: NoteId, shape: LocalId, sync: boolean): void;
+  attachShape(noteId: NoteId, shape: GlobalId, sync: boolean): void;
+  removeShape(noteId: NoteId, shape: GlobalId, sync: boolean): void;
   addTag(noteId: NoteId, tag: string, sync: boolean): Promise<void>;
   removeTag(noteId: NoteId, tag: string, sync: boolean): void;
   addAccess(

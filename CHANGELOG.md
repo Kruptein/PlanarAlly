@@ -58,6 +58,7 @@ tech changes will usually be stripped from release notes for the public
 
 -   Stats recorded while an export was running, or after a failed export chunk, were never exported
 -   Shape images in the initiative list, dice tool and vision tool didn't update when the shape's asset changed (e.g. loading a variant)
+-   Clearing a numeric location setting (e.g. drop ratio, unit size, vision ranges) stored an empty value locally and made the server log an error
 -   The initiative value being typed was reset whenever the initiative list updated (e.g. the DM toggling another entry's visibility)
 -   Initiative changes made while someone was typing an initiative value (e.g. the DM clearing all values) were lost for that player once they stopped editing
 -   Changing the asset of a shape that was dropped onto the map during the current session created a new shape every time the image loaded

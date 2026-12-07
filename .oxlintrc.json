@@ -42,6 +42,7 @@
     "typescript/strict-boolean-expressions": "error",
     "typescript/consistent-return": "off",
     "typescript/no-unsafe-enum-assignment": "off",
+    "typescript/no-unsafe-class-instance-assignment": "off",
     "eslint/no-underscore-dangle": "off"
   },
   "plugins": ["eslint", "unicorn", "oxc", "import", "promise", "typescript", "vue"]

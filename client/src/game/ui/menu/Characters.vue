@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, type DeepReadonly, onUnmounted, reactive, ref, toRaw } from "vue";
+import { computed, type DeepReadonly, onUnmounted, reactive, ref, toRaw, unref } from "vue";
 import { useI18n } from "vue-i18n";
 
 import type { ApiCharacter } from "../../../apiTypes";
@@ -25,6 +25,7 @@ import { gameState } from "../../systems/game/state";
 import { playerSystem } from "../../systems/players";
 import { selectedSystem } from "../../systems/selected";
 import { locationSettingsState } from "../../systems/settings/location/state";
+import { uiState } from "../../systems/ui/state";
 
 const { t } = useI18n();
 const modals = useModal();
@@ -163,6 +164,7 @@ function openContextMenu(event: MouseEvent, charId: CharacterId): void {
 const contextSections = computed<Section[]>(() => {
     const charId = contextMenu.value?.charId;
     if (charId === undefined) return [];
+    const shape = characterState.raw.characters.get(charId)?.shapeId;
     const sections: Section[] = [];
     if (canFocus(charId)) {
         sections.push({
@@ -172,6 +174,10 @@ const contextSections = computed<Section[]>(() => {
                 return true;
             },
         });
+    }
+    if (shape !== undefined) {
+        const target = { id: charId, shape };
+        sections.push(...uiState.reactive.characterContextMenuEntries.map((entry) => unref(entry)(target)));
     }
     sections.push([
         {

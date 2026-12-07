@@ -10,7 +10,7 @@ import type { RuleRef } from "../game/systems/compendium/types";
 import { modalSystem } from "../game/systems/modals";
 import { modalState } from "../game/systems/modals/state";
 import type { FullModal } from "../game/systems/modals/types";
-import { registerContextMenuEntry, registerTab } from "../game/systems/ui/mods";
+import { registerCharacterContextMenuEntry, registerContextMenuEntry, registerTab } from "../game/systems/ui/mods";
 
 import { getModApi, provideModApi } from "./apis";
 import { getDataBlockFunctions } from "./db";
@@ -40,6 +40,9 @@ export async function buildModApi(modId: string, tag: string): Promise<GameApi> 
             shape: {
                 registerContextMenuEntry: (entry) => trackRegistration(modId, registerContextMenuEntry(entry)),
                 registerTab: (tab, filter) => trackRegistration(modId, registerTab(tab, filter)),
+            },
+            characters: {
+                registerContextMenuEntry: (entry) => trackRegistration(modId, registerCharacterContextMenuEntry(entry)),
             },
             modals: {
                 add: (modal) => trackRegistration(modId, addModal(modal)),

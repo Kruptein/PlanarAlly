@@ -175,6 +175,12 @@ export type Section<Depth extends number = 3> = Depth extends 0
       | Section<MinusOne<Depth>>[]
       | { title: string; subitems: Section<MinusOne<Depth>>[] };
 
+export interface CharacterMenuTarget {
+  id: CharacterId;
+  // The character's shape can be in another location (or not on any map), in which case it has no LocalId
+  shape: GlobalId;
+}
+
 export interface ShapeTab {
   id: string;
   label: string;
@@ -446,6 +452,10 @@ export interface GameApi {
         tab: ShapeTab,
         filter?: MaybeRef<(shape: LocalId, hasEditAccess: boolean) => boolean>,
       ) => () => void;
+    };
+    characters: {
+      // Entries in the context menu of a character in the characters list
+      registerContextMenuEntry: (cb: MaybeRef<(character: CharacterMenuTarget) => Section[]>) => () => void;
     };
     modals: ModModals;
   };

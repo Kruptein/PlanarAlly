@@ -6,7 +6,7 @@ import type { GlobalId, LocalId } from "../../../core/id";
 import { registerSystem } from "../../../core/systems";
 import type { ShapeSystem, SystemInformMode } from "../../../core/systems/models";
 import { word2color } from "../../../core/utils";
-import { getGlobalId, getPlacedId, getShape } from "../../id";
+import { getGlobalId, getPlacedId, getShape, isPlaced } from "../../id";
 import type { IAsset } from "../../interfaces/shapes/asset";
 import { FontAwesomeIcon } from "../../shapes/variants/fontAwesomeIcon";
 
@@ -57,7 +57,8 @@ class NoteSystem implements ShapeSystem<NoteId[]> {
     }
 
     importLate(id: LocalId, data: NoteId[], mode: SystemInformMode): void {
-        if (raw.shapeNotes.has1(id)) return;
+        // Note links are known from the notes themselves, only placed shapes need to be hooked up
+        if (!isPlaced(id) || raw.shapeNotes.has1(id)) return;
 
         const globalId = getGlobalId(id);
         if (globalId === undefined) return;

@@ -3,7 +3,7 @@ import type { GlobalId, LocalId } from "../../../core/id";
 import { registerSystem } from "../../../core/systems";
 import type { ShapeSystem, SystemInformMode } from "../../../core/systems/models";
 import { i18n } from "../../../i18n";
-import { getGlobalId, getLocalId, getPlacedId, getShape } from "../../id";
+import { getGlobalId, getLocalId, getPlacedId, getShape, isPlaced } from "../../id";
 import { setCenterPosition } from "../../position";
 import { accessSystem } from "../access";
 import { accessState } from "../access/state";
@@ -83,6 +83,8 @@ class InitiativeSystem implements ShapeSystem<CommonInitiativeData | undefined> 
     }
 
     importLate(id: LocalId, data: CommonInitiativeData | undefined, mode: SystemInformMode): void {
+        // Initiative entries only track shapes in the current location
+        if (!isPlaced(id)) return;
         const globalId = getGlobalId(id);
         if (globalId === undefined) return;
 

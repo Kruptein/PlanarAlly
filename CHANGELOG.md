@@ -51,6 +51,7 @@ tech changes will usually be stripped from release notes for the public
 -   [mods] Shape DataBlocks can by default only be read by users with edit access to the shape, existing shape DataBlocks are migrated to this default
 -   [tech] Initiative moved to the common systems setup, no longer using a legacy store
 -   [tech] Shape systems get a `place` hook when a shape is added to a layer; owned tokens only include placed shapes
+-   [tech] Shapes outside the current location can be loaded (without being placed) through leases, which keep their LocalId when they enter or leave the location
 
 ### Removed
 

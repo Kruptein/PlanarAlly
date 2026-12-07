@@ -118,7 +118,7 @@ async function loadTemplate(template: AssetTemplateInfo, position: GlobalPoint):
         const { shape } = data;
         await Promise.all(shape.notes.map((note) => noteSystem.loadNote(note)));
         const layer = floorState.currentLayer.value!;
-        const compact = await loadFromServer(shape, layer.floor, layer.name);
+        const compact = await loadFromServer(shape, { floor: layer.floor, layer: layer.name });
         compact.core.x = position.x;
         compact.core.y = position.y;
         compact.systems.notes = shape.notes.map((note) => note.uuid);

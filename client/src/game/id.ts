@@ -17,15 +17,28 @@ const idMap = new Map<LocalId, IShape>();
 let lastId = 0;
 let freeIds: LocalId[] = [];
 const reservedIds = new Map<GlobalId, LocalId>();
+// Number of holders that need a shape to stay loaded, even when it's not placed (see shapes/loaded.ts)
+const leases = new Map<LocalId, number>();
 
-export function clearIds(): void {
+// The kept ids stay reserved for their GlobalId, so that their shapes can be recreated with the same LocalId
+export function clearIds(keep: ReadonlyMap<LocalId, GlobalId> = new Map()): void {
     uuids = [];
     // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access
     (window as any).uuids = uuids;
     idMap.clear();
-    lastId = 0;
-    freeIds = [];
     reservedIds.clear();
+    lastId = Math.max(0, ...keep.keys());
+    freeIds = [];
+    for (let local = 1; local < lastId; local++) {
+        if (!keep.has(local as LocalId)) freeIds.push(local as LocalId);
+    }
+    for (const [local, uuid] of keep) {
+        uuids[local] = uuid;
+        reservedIds.set(uuid, local);
+    }
+    for (const local of leases.keys()) {
+        if (!keep.has(local)) leases.delete(local);
+    }
 }
 
 function generateId(): LocalId {
@@ -68,11 +81,44 @@ export function dropId(id: LocalId): void {
 
     const gId = getGlobalId(id);
     if (gId) reservedIds.delete(gId);
+    leases.delete(id);
     // we're leaving gaps very deliberately
     // oxlint-disable-next-line typescript/no-array-delete
     delete uuids[id];
     idMap.delete(id);
     freeIds.push(id);
+}
+
+// Drops the shape instance and its system data, but keeps the LocalId reserved for its GlobalId,
+// so that a new instance of the same shape gets the same LocalId
+export function unloadToReservation(id: LocalId): void {
+    dropFromSystems(id);
+    idMap.delete(id);
+    const gId = uuids[id];
+    if (gId !== undefined) reservedIds.set(gId, id);
+}
+
+export function addLease(id: LocalId): void {
+    leases.set(id, (leases.get(id) ?? 0) + 1);
+}
+
+// Returns whether this was the last lease
+export function removeLease(id: LocalId): boolean {
+    const count = (leases.get(id) ?? 0) - 1;
+    if (count > 0) {
+        leases.set(id, count);
+        return false;
+    }
+    leases.delete(id);
+    return true;
+}
+
+export function isLeased(id: LocalId): boolean {
+    return leases.has(id);
+}
+
+export function getLeasedIds(): LocalId[] {
+    return [...leases.keys()];
 }
 
 export function getGlobalId(local: LocalId): GlobalId | undefined {

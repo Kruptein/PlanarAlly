@@ -18,7 +18,6 @@ import { addOperation } from "../../operations/undo";
 import { drawAuras } from "../../rendering/auras";
 import { drawTear } from "../../rendering/basic";
 import { drawCells } from "../../rendering/grid";
-import { renderingState } from "../../rendering/state";
 import { createOnServer, fromSystemForm, instantiateCompactForm, loadFromServer } from "../../shapes/transformations";
 import { BoundingRect } from "../../shapes/variants/simple/boundingRect";
 import { accessSystem } from "../../systems/access";
@@ -192,12 +191,13 @@ export class Layer implements ILayer {
         return toRaw(floorState.currentLayer.value) === this;
     }
 
+    // Not derived from the canvas size, which lags behind pixelRatio changes until the canvas is resized
     get width(): number {
-        return this.canvas.width / renderingState.pixelRatio.value;
+        return window.innerWidth;
     }
 
     get height(): number {
-        return this.canvas.height / renderingState.pixelRatio.value;
+        return window.innerHeight;
     }
 
     resize(): void {

@@ -306,6 +306,7 @@ class FloorSystem implements System {
         for (const layer of [...this.layerMap.values()].flat()) {
             layer.resize();
         }
+        this.invalidateSectors();
         clientSystem.sendViewportInfo();
         this.invalidateAllFloors();
     }

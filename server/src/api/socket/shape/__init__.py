@@ -109,6 +109,7 @@ async def add_shape(sid: str, raw_data: Any):
             shape.x = data.shape.x
             shape.y = data.shape.y
             shape.save()
+            await send_character_update(pr, character)
         else:
             shape = create_shape(data.shape, layer=layer)
             if shape is None:
@@ -220,7 +221,8 @@ async def remove_shapes(sid: str, raw_data: Any):
             if shape.group:
                 group_ids.add(shape.group.uuid)
 
-            if shape.character is None:
+            character = shape.character
+            if character is None:
                 asset_to_clean = None
                 if shape.type_ == "assetrect":
                     rect = cast(AssetRect, shape.subtype)
@@ -236,6 +238,7 @@ async def remove_shapes(sid: str, raw_data: Any):
             else:
                 shape.layer = None
                 shape.save()
+                await send_character_update(pr, character)
 
         for group_id in group_ids:
             if await remove_group_if_empty(group_id):
@@ -442,6 +445,8 @@ async def move_shapes(sid: str, raw_data: Any):
         shape.layer = layer
         shape.center = data.target
         shape.save()
+        if character := shape.character:
+            await send_character_update(pr, character)
 
     for psid, tpr in game_state.get_t(active_location=location):
         await _send_game(
@@ -516,6 +521,7 @@ async def update_rect_size(sid: str, raw_data: Any):
         logger.warning(f"User {pr.player.name} sent an invalid rect size update: {e.errors()}")
         return
 
+    shape = None
     if not data.temporary:
         shape = _get_resizable_shape(pr, data.uuid)
         if shape is None:
@@ -529,6 +535,9 @@ async def update_rect_size(sid: str, raw_data: Any):
         subshape.save()
 
     await _send_game("Shape.Rect.Size.Update", data, room=pr.active_location.get_path(), skip_sid=sid)
+
+    if shape is not None and (character := shape.character):
+        await send_character_update(pr, character)
 
 
 @sio.on("Shape.Circle.Size.Update", namespace=GAME_NS)

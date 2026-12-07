@@ -32,4 +32,7 @@ class Character(BaseDbModel):
             shapeId=shape.uuid,
             assetHash=file_hash,
             assetId=asset_rect.asset_id,
+            width=asset_rect.width,
+            height=asset_rect.height,
+            locationId=shape.layer.floor.location_id if shape.layer else None,
         )

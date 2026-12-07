@@ -45,6 +45,10 @@ class LocationStore extends Store<LocationState> {
     activeLocations = computed(() => this.locations.value.filter((l) => !l.archived));
     archivedLocations = computed(() => this.locations.value.filter((l) => l.archived));
 
+    getLocation(id: number): Location | undefined {
+        return this.locations.value.find((l) => l.id === id);
+    }
+
     setLocations(locations: Location[], sync: boolean): void {
         this.locations.value = locations;
         if (sync) sendLocationOrder(this.locations.value.map((l) => l.id));

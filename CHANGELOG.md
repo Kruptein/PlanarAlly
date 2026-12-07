@@ -41,6 +41,7 @@ tech changes will usually be stripped from release notes for the public
 -   Dice input and dice expressions in custom data wrap more cleanly when they get long
 -   A new release is announced with a notification linking to the release notes instead of a changelog popup
 -   Chat only turns full urls (e.g. https://example.com) into links, bare domains (e.g. example.com) are no longer linked
+-   Characters sidebar: portraits shown inline instead of on hover, sorted by name, clicking selects the character (switching floor/layer as needed), removal moved to a context menu, dragging previews the token at its map size, characters in another location (or not on any map) show where they are
 -   [admin] The server overview shows time spent in game and splits its activity chart into time in game, players and campaigns, and growth
 -   [stats] A game session ends after 30 minutes without user input, so tabs that are left open no longer count as time in game
 -   [stats] Game sessions get a session id, so that multiple tabs of the same user in a campaign are tracked separately
@@ -103,6 +104,7 @@ tech changes will usually be stripped from release notes for the public
 -   Asset urls were similarly using the wrong path structure and would not work when refreshing
 -   Players could resize shapes they did not own
 -   [server] Resizing an unknown shape raised an uncaught exception
+-   Dropping a character from another location placed its top-left corner at the cursor instead of its center
 
 ## [2026.2]
 

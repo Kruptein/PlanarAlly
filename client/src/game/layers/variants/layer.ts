@@ -72,6 +72,7 @@ export class Layer implements ILayer {
     private viewSectorRight = 0;
     private viewSectorTop = 0;
     private viewSectorBot = 0;
+    private viewComputed = false;
 
     shapeIdsInSector = new Set<LocalId>();
 
@@ -102,7 +103,17 @@ export class Layer implements ILayer {
         return this.valid;
     }
 
-    updateView(): void {
+    /**
+     * Recomputes which shapes are in the view sectors.
+     * This is skipped if the view sectors did not change, use `force` when the shapes themselves changed.
+     */
+    updateView(options?: { force?: boolean }): void {
+        // Also applies when bailing below, so the next call after board initialization still recomputes
+        if (options?.force === true) {
+            this.viewComputed = false;
+            this.shapeIdsInSector.clear();
+            this.shapesInSector = [];
+        }
         if (!gameState.raw.boardInitialized) return;
 
         const topLeft = l2g(toLP(0, 0));
@@ -113,15 +124,16 @@ export class Layer implements ILayer {
         const newBot = getSector(botRight.y);
 
         if (
+            this.viewComputed &&
             newLeft === this.viewSectorLeft &&
             newRight === this.viewSectorRight &&
             newTop === this.viewSectorTop &&
-            newBot === this.viewSectorBot &&
-            this.shapesInSector.length > 0
+            newBot === this.viewSectorBot
         ) {
             return;
         }
 
+        this.viewComputed = true;
         this.viewSectorLeft = newLeft;
         this.viewSectorRight = newRight;
         this.viewSectorTop = newTop;
@@ -171,7 +183,7 @@ export class Layer implements ILayer {
         this.addShapeToSectors(shapeId, aabb);
 
         if (wasInView !== this.isShapeInViewSectors(shapeId)) {
-            this.updateView();
+            this.updateView({ force: true });
         }
     }
 
@@ -310,8 +322,7 @@ export class Layer implements ILayer {
             shape.resetVisionIteration();
             this.addShapeToSectors(shape.id, shape.getAuraAABB());
         }
-        this.shapesInSector = [];
-        this.updateView();
+        this.updateView({ force: true });
     }
 
     setShapes(...shapes: IShape[]): void {
@@ -323,8 +334,7 @@ export class Layer implements ILayer {
             shape.resetVisionIteration();
             this.addShapeToSectors(shape.id, shape.getAuraAABB());
         }
-        this.shapesInSector = [];
-        this.updateView();
+        this.updateView({ force: true });
     }
 
     async setServerShapes(shapes: ApiShape[]): Promise<void> {

@@ -56,8 +56,8 @@ export class CircularToken extends Circle implements IShape {
 
             ctx.textAlign = "center";
             ctx.textBaseline = "middle";
-            const fontScale = calcFontScale(ctx, this.text, g2lz(this.r - 5));
             const pixelRatio = renderingState.pixelRatio.value;
+            const fontScale = calcFontScale(ctx, this.text, g2lz(this.r - 5)) * pixelRatio;
             ctx.setTransform(fontScale, 0, 0, fontScale, center.x * pixelRatio, center.y * pixelRatio);
             ctx.rotate(this.angle);
             ctx.fillStyle = mostReadable(getColour(props.fillColour, this.id));

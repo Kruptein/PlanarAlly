@@ -9,10 +9,8 @@ concurrency:
     group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
     cancel-in-progress: true
 jobs:
-    CLIENT-setup:
+    CLIENT:
         runs-on: ubuntu-latest
-        outputs:
-            changed-files: ${{ steps.changed-files.outputs.any_changed }}
         steps:
             - uses: actions/checkout@v4
 
@@ -33,43 +31,31 @@ jobs:
                   cache-dependency-path: client/package-lock.json
 
             - name: npm i
+              id: install
               if: steps.changed-files.outputs.any_changed == 'true'
               working-directory: client
               run: npm ci
 
-            - name: cache deps
-              if: steps.changed-files.outputs.any_changed == 'true'
-              uses: actions/cache/save@v4
-              with:
-                  path: client/node_modules
-                  key: client-${{ runner.os }}-${{ hashFiles('client/package-lock.json') }}
-                  restore-keys: client-${{ runner.os }}-
-
-    CLIENT-checks:
-        needs: CLIENT-setup
-        if: needs.CLIENT-setup.outputs.changed-files == 'true'
-        runs-on: ubuntu-latest
-        strategy:
-            fail-fast: true
-            matrix:
-                check: ["build:ci", "format:ci", "lint:ci", "test"]
-        steps:
-            - uses: actions/checkout@v4
-
-            - name: Restore deps
-              uses: actions/cache/restore@v4
-              with:
-                  path: client/node_modules
-                  key: client-${{ runner.os }}-${{ hashFiles('client/package-lock.json') }}
-
-            - name: Use Node.js 24.x
-              uses: actions/setup-node@v4
-              with:
-                  node-version: 24.x
-
-            - name: Run ${{ matrix.check }}
+            # Each check runs as long as install succeeded, so all failures are reported in one run
+            - name: build
+              if: ${{ !cancelled() && steps.install.outcome == 'success' }}
               working-directory: client
-              run: npm run ${{ matrix.check }}
+              run: npm run build:ci
+
+            - name: format
+              if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+              working-directory: client
+              run: npm run format:ci
+
+            - name: lint
+              if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+              working-directory: client
+              run: npm run lint:ci
+
+            - name: test
+              if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+              working-directory: client
+              run: npm run test
 
     SERVER:
         runs-on: ubuntu-latest

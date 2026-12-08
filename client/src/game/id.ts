@@ -113,6 +113,10 @@ export function removeLease(id: LocalId): boolean {
     return true;
 }
 
+export function clearLeases(id: LocalId): void {
+    leases.delete(id);
+}
+
 export function isLeased(id: LocalId): boolean {
     return leases.has(id);
 }

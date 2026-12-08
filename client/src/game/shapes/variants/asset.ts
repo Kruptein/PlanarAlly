@@ -68,6 +68,8 @@ export class Asset extends IImage implements IAsset {
     }
 
     async loadSvgs(): Promise<void> {
+        // Shapes that are not placed load their svgs once they're added to a layer (see onLayerAdd)
+        if (this.layer === undefined) return;
         if (this.options.svgAsset !== undefined) {
             const cover = new Polygon(
                 this.refPoint,

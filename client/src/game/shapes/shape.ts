@@ -295,6 +295,8 @@ export abstract class Shape implements IShape {
         this._refPoint = toGP(position.points[0]!);
         this._center = this.__center();
         this.angle = position.angle;
+        // Shapes that are not placed have no vision or light state to update
+        if (this.floorId === undefined) return;
         this.resetVisionIteration();
         this.updateShapeVision(false, false);
 

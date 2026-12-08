@@ -1,5 +1,6 @@
 import type { ApiShape } from "../../apiTypes";
 import type { GlobalId, LocalId } from "../../core/id";
+import { registerSystem } from "../../core/systems";
 import { fetchFullShape, sendShapeSubscribe, sendShapeUnsubscribe } from "../api/emits/shape/core";
 import { socket } from "../api/socket";
 import {
@@ -9,6 +10,7 @@ import {
     getGlobalId,
     getLeasedIds,
     getLocalId,
+    isLeased,
     isPlaced,
     knownId,
     removeLease,
@@ -17,16 +19,22 @@ import {
 
 import { type CompactForm, fromSystemForm, instantiateCompactForm, loadFromServer } from "./transformations";
 
+// Invalid once the shape is deleted or no longer accessible, or the lease is released, the id should no longer be used then
+export type LeaseState = "placed" | "unplaced" | "invalid";
+
 export interface ShapeLease {
     readonly id: LocalId;
-    // False once the shape is deleted or no longer accessible, the id should no longer be used then
-    readonly valid: boolean;
-    onInvalidated: (callback: () => void) => void;
+    readonly state: LeaseState;
+    // Called with the new state whenever it changes, invalid is always the last state (it's not reported for a release).
+    // Registering on an invalidated lease calls the callback right away. Returns a function that removes the callback again.
+    onStateChange: (callback: (state: LeaseState) => void) => () => void;
     // Releasing more than once (or after invalidation) has no effect
     release: () => void;
 }
 
 interface LeaseHolder {
+    // Reports the current placement, if it changed
+    update: () => void;
     invalidate: () => void;
 }
 
@@ -72,14 +80,30 @@ export async function loadShape(shape: GlobalId): Promise<ShapeLease | undefined
 }
 
 function createLease(shape: GlobalId, id: LocalId): ShapeLease {
-    let state: "active" | "released" | "invalid" = "active";
-    const callbacks: (() => void)[] = [];
+    let status: "active" | "released" | "invalid" = "active";
+    const callbacks = new Set<(state: LeaseState) => void>();
+
+    const getState = (): LeaseState => {
+        if (status !== "active") return "invalid";
+        return isPlaced(id) ? "placed" : "unplaced";
+    };
+    let reported = getState();
+    const report = (): void => {
+        const state = getState();
+        if (state === reported) return;
+        reported = state;
+        for (const callback of callbacks) callback(state);
+    };
 
     const holder: LeaseHolder = {
+        update: () => {
+            if (status === "active") report();
+        },
         invalidate: () => {
-            if (state !== "active") return;
-            state = "invalid";
-            for (const callback of callbacks) callback();
+            if (status !== "active") return;
+            status = "invalid";
+            report();
+            callbacks.clear();
         },
     };
     if (!holders.has(shape)) holders.set(shape, new Set());
@@ -87,16 +111,20 @@ function createLease(shape: GlobalId, id: LocalId): ShapeLease {
 
     return {
         id,
-        get valid() {
-            return state === "active";
+        get state() {
+            return getState();
         },
-        onInvalidated: (callback) => {
-            if (state === "invalid") callback();
-            else if (state === "active") callbacks.push(callback);
+        onStateChange: (callback) => {
+            if (status === "invalid") callback("invalid");
+            else if (status === "active") callbacks.add(callback);
+            return () => {
+                callbacks.delete(callback);
+            };
         },
         release: () => {
-            if (state !== "active") return;
-            state = "released";
+            if (status !== "active") return;
+            status = "released";
+            callbacks.clear();
             const shapeHolders = holders.get(shape);
             shapeHolders?.delete(holder);
             if (shapeHolders?.size === 0) holders.delete(shape);
@@ -179,10 +207,20 @@ function invalidate(shape: GlobalId): void {
     for (const holder of shapeHolders) holder.invalidate();
 }
 
+// Reported once the current operation is done, so that holders see the shape fully placed (or not),
+// and a shape that is removed and added again (e.g. a layer move) is not reported at all
+function notifyPlacementChanged(shape: GlobalId): void {
+    if (!holders.has(shape)) return;
+    queueMicrotask(() => {
+        for (const holder of holders.get(shape) ?? []) holder.update();
+    });
+}
+
 // A leased shape that leaves the current location is rebuilt without a layer from its own (up to date) data
 export function demoteShape(compact: CompactForm): void {
     unloadToReservation(compact.id);
     instantiateUnplaced(compact);
+    notifyPlacementChanged(compact.core.uuid);
 }
 
 // Leased shapes survive clearing the game (e.g. a location change), by exporting them before and restoring them after
@@ -193,8 +231,25 @@ export function exportLeasedShapes(): CompactForm[] {
 }
 
 export function restoreLeasedShapes(shapes: CompactForm[]): void {
-    for (const compact of shapes) instantiateUnplaced(compact);
+    for (const compact of shapes) {
+        instantiateUnplaced(compact);
+        notifyPlacementChanged(compact.core.uuid);
+    }
 }
+
+registerSystem(
+    "shapeLeases",
+    {
+        // Leases survive clearing the game, see exportLeasedShapes
+        clear: () => {},
+        place: (id) => {
+            if (!isLeased(id)) return;
+            const shape = getGlobalId(id);
+            if (shape !== undefined) notifyPlacementChanged(shape);
+        },
+    },
+    false,
+);
 
 socket.on("Shape.Refresh", refreshUnplaced);
 socket.on("Shape.Unavailable", invalidate);

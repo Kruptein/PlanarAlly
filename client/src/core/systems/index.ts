@@ -28,7 +28,7 @@ export function dropFromSystems(id: LocalId): void {
 }
 
 export function placeInSystems(id: LocalId): void {
-    for (const [, system] of getShapeSystems()) {
+    for (const system of Object.values(SYSTEMS)) {
         system.place?.(id);
     }
 }

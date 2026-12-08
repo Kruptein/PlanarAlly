@@ -20,6 +20,11 @@ export type SystemInformMode = "load" | "duplicate" | "create";
 export interface System {
     clear: (reason: SystemClearReason) => void;
     drop?: (id: LocalId) => void;
+
+    // Called whenever the shape is added to a layer in the current location.
+    // State that only makes sense for shapes on the map (e.g. owned tokens) should be registered here instead of on import,
+    // as a shape instance is not necessarily placed.
+    place?: (id: LocalId) => void;
 }
 
 export interface ShapeSystem<T> extends System {
@@ -31,11 +36,6 @@ export interface ShapeSystem<T> extends System {
     export: (id: LocalId) => T;
     import?: (id: LocalId, data: T, mode: SystemInformMode) => void;
     importLate?: (id: LocalId, data: T, mode: SystemInformMode) => void;
-
-    // Called whenever the shape is added to a layer in the current location.
-    // State that only makes sense for shapes on the map (e.g. owned tokens) should be registered here instead of on import,
-    // as a shape instance is not necessarily placed.
-    place?: (id: LocalId) => void;
 
     // Conversion between compact form data and the server data.
     toServerShape?: (id: LocalId, shape: ApiCoreShape) => void;

@@ -3,6 +3,10 @@
 ### Added
 - `systems.initiative` and `systemsState.initiative`, with the `InitiativeData`, `InitiativeEffect`, `InitiativeSort` and `InitiativeEffectUpdateTiming` types
 - `ui.characters.registerContextMenuEntry` to add entries to a character's context menu in the characters list, with the `CharacterMenuTarget` type
+- `shapes` with `load` / `use` to keep a shape around through a `ShapeHandle` (which reports its `ShapeHandleState`), also for shapes in other locations, and `getGlobalId` / `getCharacter` / `isPlaced` lookups
+
+### Deprecated
+- `getShape`, `getGlobalId` and the `ModShape` type, use `shapes` instead. They will be removed in a future version
 
 ### Changed
 - `ClientNote.shapes` and the shape argument of `systems.notes.attachShape` / `systems.notes.removeShape` use `GlobalId` instead of `LocalId`, as notes can be linked to shapes in other locations

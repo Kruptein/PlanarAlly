@@ -17,6 +17,7 @@ import { getDataBlockFunctions } from "./db";
 import { prefillDice, rollDice, simplifyDiceExpression, useSimplifiedDice } from "./dice";
 import type { HostSystems, HostSystemsState } from "./hostSystems";
 import { trackRegistration } from "./registry";
+import { buildShapesApi } from "./shapes";
 
 function addModal(modal: FullModal): () => void {
     const index = modalSystem.addModal(modal);
@@ -68,6 +69,7 @@ export async function buildModApi(modId: string, tag: string): Promise<GameApi> 
         },
         getGlobalId,
         getShape,
+        shapes: buildShapesApi(modId),
         eventBus: {
             on: (event, handler) => trackRegistration(modId, eventBus.on(event as never, handler as never)),
             once: (event, handler) => trackRegistration(modId, eventBus.once(event as never, handler as never)),

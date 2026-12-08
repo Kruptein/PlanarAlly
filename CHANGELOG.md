@@ -53,8 +53,8 @@ tech changes will usually be stripped from release notes for the public
 -   [mods] Shape DataBlocks can by default only be read by users with edit access to the shape, existing shape DataBlocks are migrated to this default
 -   [tech] Initiative moved to the common systems setup, no longer using a legacy store
 -   [tech] Shape systems get a `place` hook when a shape is added to a layer; owned tokens only include placed shapes
--   [tech] Shapes outside the current location can be loaded (without being placed) through leases, leased shapes stay loaded as they are when they enter or leave the location or when the location changes; systems get an `unplace` hook for shapes that are taken off the map while staying loaded and keep the data of these shapes when clearing
--   [tech] Shape updates are sent to the shape's own location instead of the editor's, and to clients holding a lease on the shape; leases are invalidated when the shape is deleted or no longer accessible
+-   [tech] Shapes outside the current location can be loaded (without being placed) through leases, leased shapes stay loaded when they enter or leave the location or when the location changes and are updated in place with the shape data the server sends; systems get an `unplace` hook for shapes that are taken off the map while staying loaded and keep the data of these shapes when clearing
+-   [tech] Shape updates are sent to the shape's own location instead of the editor's, and to clients holding a lease on the shape (including trackers and auras moved from a shape they don't know); leases are invalidated when the shape is deleted or no longer accessible
 -   [tech] Looking up a shape's LocalId by its GlobalId no longer scans all known ids, which sped up handling server updates on big maps
 
 ### Removed
@@ -64,6 +64,7 @@ tech changes will usually be stripped from release notes for the public
 ### Fixed
 
 -   [server] Full shape info could be requested for any shape, regardless of room or access
+-   Moving a polygon or line to another location left its other points at their old position
 -   Shapes moved into view (e.g. dropping an off-screen character) sometimes only appeared after panning
 -   Stats recorded while an export was running, or after a failed export chunk, were never exported
 -   Shape images in the initiative list, dice tool and vision tool didn't update when the shape's asset changed (e.g. loading a variant)

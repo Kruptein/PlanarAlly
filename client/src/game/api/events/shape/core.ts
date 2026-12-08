@@ -10,7 +10,7 @@ import type {
 import type { GlobalId } from "../../../../core/id";
 import { SyncMode } from "../../../../core/models/types";
 import { activeShapeStore } from "../../../../store/activeShape";
-import { getLocalId, getShapeFromGlobal, isPlaced, knownId, unloadToReservation } from "../../../id";
+import { getLocalId, getShapeFromGlobal } from "../../../id";
 import type { ICircle } from "../../../interfaces/shapes/circle";
 import type { IRect } from "../../../interfaces/shapes/rect";
 import { loadFromServer } from "../../../shapes/transformations";
@@ -33,9 +33,8 @@ socket.on("Shape.Set", async (data: ApiShapeWithLayer) => {
         isActive = activeShapeStore.state.id === old.id;
         deps = old.dependentShapes;
         old.removeDependentShapes({ dropShapeId: false });
+        // A leased shape stays loaded, it's updated with the new data when it's added again
         old.layer?.removeShape(old, { sync: SyncMode.NO_SYNC, recalculate: true, dropShapeId: true });
-        // A leased shape stays loaded when it's removed from its layer, but its data has to be replaced as well
-        if (knownId(old.id) && !isPlaced(old.id)) unloadToReservation(old.id);
     }
     const floorId = floorSystem.getFloor({ name: floor })!.id;
     const shape = addShape(await loadFromServer(apiShape, { floor: floorId, layer }), SyncMode.NO_SYNC, "load", deps);

@@ -21,7 +21,7 @@ export interface System {
     // The kept shapes stay loaded (without being placed), their data should be kept
     clear: (reason: SystemClearReason, kept: ReadonlySet<LocalId>) => void;
     drop?: (id: LocalId) => void;
-    // The shape instance is dropped, but a new instance with the same LocalId is imported right after (see shapes/loaded.ts).
+    // The shape's data is replaced, it's imported again with the same LocalId right after (see shapes/loaded.ts).
     // Reactive state that is in use for the shape should be kept and filled again on import. Defaults to `drop`.
     unload?: (id: LocalId) => void;
 

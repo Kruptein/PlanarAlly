@@ -38,7 +38,7 @@ import { getImageSrcFromHash } from "../../assets/utils";
 import { toGP } from "../../core/geometry";
 import type { GlobalId, LocalId } from "../../core/id";
 import { SyncMode } from "../../core/models/types";
-import { getShapeSystems } from "../../core/systems";
+import { getShapeSystems, unloadFromSystems } from "../../core/systems";
 import type { SystemInformMode } from "../../core/systems/models";
 import { uuidv4 } from "../../core/utils";
 import { sendShapeAdd } from "../api/emits/shape/core";
@@ -133,16 +133,16 @@ export function instantiateCompactForm(
     if (mode !== "load") {
         compact.core.uuid = uuidv4();
     } else {
-        // The shape can already be loaded without being placed (see shapes/loaded.ts).
-        // It's kept up to date while it's loaded, so it's placed as it is,
-        // otherwise (e.g. a refresh) the new instance replaces it and takes over its LocalId.
+        // The shape can already be loaded without being placed (see shapes/loaded.ts),
+        // it's updated with the new data instead, as updates for it can have been missed.
         const existing = getLocalId(compact.core.uuid, false);
         if (existing !== undefined && knownId(existing) && !isPlaced(existing)) {
             const shape = getShape(existing)!;
-            if (compact.placement !== undefined) {
-                moveToRefPoint(shape, compact.core);
-                layerAddCallback(shape);
-                return shape;
+            if (shape.type === compact.core.type_) {
+                compact.id = existing;
+                updateFromCompact(shape, compact);
+                unloadFromSystems(existing);
+                return runImportSystems(shape, compact, mode, layerAddCallback);
             }
             unloadToReservation(existing);
         }
@@ -164,15 +164,18 @@ export function instantiateCompactForm(
     return runImportSystems(newShape, compact, mode, layerAddCallback);
 }
 
-// A shape that's moved to another location only gets a new position on the server,
-// which a client that's in neither location might not have
-function moveToRefPoint(shape: IShape, core: CompactShapeCore): void {
-    const { angle, points } = shape.getPositionRepresentation();
-    const [x, y] = points[0]!;
-    if (x === core.x && y === core.y && angle === core.angle) return;
-    const dx = core.x - x;
-    const dy = core.y - y;
-    shape.setPositionRepresentation({ angle: core.angle, points: points.map(([px, py]) => [px + dx, py + dy]) });
+// Points are only updated once the shape is placed
+function updateFromCompact(shape: IShape, compact: CompactForm): void {
+    const { core, subShape } = compact;
+    shape.fromCompact(core, subShape);
+    const points: [number, number][] = [[core.x, core.y]];
+    if (core.type_ === "line") {
+        const line = subShape as LineCompactCore;
+        points.push([line.x2, line.y2]);
+    } else if (core.type_ === "polygon") {
+        points.push(...(subShape as PolygonCompactCore).vertices);
+    }
+    shape.setPositionRepresentation({ angle: core.angle, points });
 }
 
 function importSystemForms(compact: CompactForm, mode: SystemInformMode, late: boolean = false): void {

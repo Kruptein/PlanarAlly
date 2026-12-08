@@ -55,10 +55,16 @@ export class Asset extends IImage implements IAsset {
         return { ...super.asCompact(), assetId: this.assetId, assetHash: this.#assetHash.value };
     }
 
+    // Also used to update an existing shape (see shapes/transformations.ts)
     fromCompact(core: CompactShapeCore, subShape: AssetRectCompactCore): void {
+        const svgAsset = this.options.svgAsset;
         super.fromCompact(core, subShape);
+        if (this.options.svgAsset !== svgAsset) this.svgData = undefined;
         this.assetId = subShape.assetId;
-        this.#assetHash.value = subShape.assetHash;
+        if (this.#assetHash.value !== subShape.assetHash) {
+            this.#assetHash.value = subShape.assetHash;
+            this.changeImage(getImageSrcFromHash(subShape.assetHash));
+        }
     }
 
     async onLayerAdd(): Promise<void> {

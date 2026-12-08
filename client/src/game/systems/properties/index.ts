@@ -58,7 +58,7 @@ class PropertiesSystem implements ShapeSystem<Partial<ShapeProperties>> {
     import(id: LocalId, data: Partial<ShapeProperties>, _mode: SystemInformMode): void {
         const properties = { ...DEFAULT(), ...data };
         mutable.data.set(id, properties);
-        // Leases are kept when a shape is dropped, so the state can still be in use from before the shape was rebuilt
+        // Leases are kept when a shape is unloaded, so the state can still be in use from before its data was replaced
         if (this.shapeLeases.has(id)) $.data.set(id, { ...properties });
     }
 

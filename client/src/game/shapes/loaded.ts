@@ -183,7 +183,7 @@ function instantiateUnplaced(compact: CompactForm): ReturnType<typeof instantiat
     return instantiateCompactForm({ ...compact, placement: undefined }, "load", () => {});
 }
 
-// Rebuilds a shape that is loaded without being placed from (more recent) server data
+// Updates a shape that is loaded without being placed with (more recent) server data
 async function refreshUnplaced(data: ApiShape): Promise<void> {
     const id = getLoadedId(data.uuid);
     if (id === undefined || isPlaced(id)) return;
@@ -246,7 +246,7 @@ function notifyLeasedPlacementChanged(id: LocalId): void {
 registerSystem(
     "shapeLeases",
     {
-        // Leases survive clearing the game, see exportLeasedShapes
+        // Leases survive clearing the game, see unplaceLeasedShapes
         clear: () => {},
         place: notifyLeasedPlacementChanged,
         unplace: notifyLeasedPlacementChanged,

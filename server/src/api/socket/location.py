@@ -38,6 +38,7 @@ from ..models.mods import ApiRoomMod
 from ..models.players.info import PlayerInfoCore, PlayersInfoSet
 from ..models.players.options import PlayerOptionsSet
 from ..models.room.info import RoomFeatures, RoomInfoSet
+from .shape_subscriptions import send_unavailable_to_subscribers
 
 
 @sio.on("Location.Load", namespace=GAME_NS)
@@ -461,6 +462,7 @@ async def delete_location(sid: str, location_id: int):
         return
 
     location.delete_instance(recursive=True)
+    await send_unavailable_to_subscribers()
 
 
 @sio.on("Location.Archive", namespace=GAME_NS)

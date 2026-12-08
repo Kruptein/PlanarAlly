@@ -50,8 +50,8 @@ from .. import initiative
 from ..character import send_character_update
 from ..constants import GAME_NS
 from ..groups import remove_group_if_empty
+from ..shape_subscriptions import can_get_shape, get_shape_rooms, send_unavailable_to_subscribers
 from . import access, custom_data, options, variants  # noqa: F401
-from .utils import get_shape_rooms
 
 
 @sio.on("Shape.Get", namespace=GAME_NS)
@@ -64,18 +64,11 @@ async def get_shape(sid: str, shape_id: str):
     pr: PlayerRoom = game_state.get(sid)
 
     shape = Shape.get_or_none(Shape.uuid == shape_id)
-    if shape is None or not _can_get_shape(shape, pr):
+    if shape is None or not can_get_shape(shape, pr):
         logger.warning(f"{pr.player.name} attempted to get a shape they have no access to")
         return None
 
     return {"shape": transform_shape(shape, pr)}
-
-
-def _can_get_shape(shape: Shape, pr: PlayerRoom) -> bool:
-    # Templates are not tied to a room, but to the assets they are made for
-    if any(template.asset.has_entry_with_access(pr.player, right="view") for template in shape.templates):
-        return True
-    return shape.room == pr.room and (pr.role == Role.DM or has_ownership(shape, pr, edit=True))
 
 
 @sio.on("Shape.Subscribe", namespace=GAME_NS)
@@ -88,7 +81,7 @@ async def subscribe_shape(sid: str, shape_id: str) -> bool:
     pr: PlayerRoom = game_state.get(sid)
 
     shape = Shape.get_or_none(Shape.uuid == shape_id)
-    if shape is None or not _can_get_shape(shape, pr):
+    if shape is None or not can_get_shape(shape, pr):
         logger.warning(f"{pr.player.name} attempted to subscribe to a shape they have no access to")
         return False
 
@@ -283,6 +276,7 @@ async def remove_shapes(sid: str, raw_data: Any):
                 await _send_game("Group.Remove", group_id, room=sid)
 
         await send_remove_shapes([sh.uuid for sh in shapes], room=pr.active_location.get_path(), skip_sid=sid)
+        await send_unavailable_to_subscribers()
 
 
 @sio.on("Shapes.Floor.Change", namespace=GAME_NS)

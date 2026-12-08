@@ -25,7 +25,7 @@ tech changes will usually be stripped from release notes for the public
 -   [mods] Mod-facing types now live in a published package (`@planarally/mod-api`)
 -   [mods] Compendium functionality to add system rules or other concepts to a campaign
 -   [mods] Mods can add entries to a character's context menu in the characters list
--   [mods] Mods can keep a shape around with `shapes.load` / `shapes.use`, also for shapes in other locations, which stay in sync with changes by other users
+-   [mods] Mods can keep a shape around with `shapes.load` / `shapes.use`, also for shapes in other locations, which stay in sync with changes by other users and stay loaded for a minute after they're released
 -   [mods] All custom data of a mod on a shape can be deleted at once from its tab in the shape dialog, after unlocking editing
 -   [mods/DM] Enable/disable checkbox to temporarily turn off a mod without having to re-upload it later
 -   [mods/DM] Mods can export a `settings` Vue component, opened from a cog in the mod list

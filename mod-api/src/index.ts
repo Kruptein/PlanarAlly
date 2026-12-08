@@ -63,6 +63,8 @@ export interface ShapeHandle {
   onStateChange(callback: (state: ShapeHandleState) => void): () => void;
   // Releasing more than once (or after invalidation) has no effect.
   // Handles are released when the mod is unloaded.
+  // The shape stays loaded for a while after the last release, so loading it again soon after is instant;
+  // keep the handle instead if the shape is used again often (e.g. the player's own character).
   release(): void;
 }
 

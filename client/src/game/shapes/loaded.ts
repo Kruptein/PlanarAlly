@@ -29,9 +29,12 @@ export interface ShapeLease {
     // Called with the new state whenever it changes, invalid is always the last state (it's not reported for a release).
     // Registering on an invalidated lease calls the callback right away. Returns a function that removes the callback again.
     onStateChange: (callback: (state: LeaseState) => void) => () => void;
-    // Releasing more than once (or after invalidation) has no effect
+    // Releasing more than once (or after invalidation) has no effect.
+    // The shape stays loaded for a while after the release, so that loading it again soon after (e.g. reopening a sheet) is instant.
     release: () => void;
 }
+
+const RELEASE_DELAY_MS = 60_000;
 
 interface LeaseHolder {
     // Reports the current placement, if it changed
@@ -129,11 +132,16 @@ function createLease(shape: GlobalId, id: LocalId): ShapeLease {
             const shapeHolders = holders.get(shape);
             shapeHolders?.delete(holder);
             if (shapeHolders?.size === 0) holders.delete(shape);
-            // The id can have been dropped and reused for another shape in the meantime
-            if (knownId(id) && getGlobalId(id) === shape && removeLease(id) && !isPlaced(id)) dropId(id);
-            unsubscribeIfUnused(shape);
+            setTimeout(() => releaseLease(shape, id), RELEASE_DELAY_MS);
         },
     };
+}
+
+// Loading the shape again in the meantime added a lease of its own, which keeps the shape loaded and subscribed
+function releaseLease(shape: GlobalId, id: LocalId): void {
+    // The shape can have been invalidated, or its id dropped and reused for another shape in the meantime
+    if (knownId(id) && getGlobalId(id) === shape && removeLease(id) && !isPlaced(id)) dropId(id);
+    unsubscribeIfUnused(shape);
 }
 
 async function subscribe(shape: GlobalId): Promise<boolean> {

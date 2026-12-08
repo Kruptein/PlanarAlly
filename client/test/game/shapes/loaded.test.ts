@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ApiShape } from "../../../src/apiTypes";
 import { toGP } from "../../../src/core/geometry";
@@ -182,18 +182,59 @@ describe("Loaded shapes", () => {
     });
 
     describe("release", () => {
-        it("should drop an unplaced shape and unsubscribe when the last lease is released", async () => {
+        beforeEach(() => {
+            vi.useFakeTimers();
+        });
+
+        afterEach(() => {
+            vi.useRealTimers();
+        });
+
+        it("should drop an unplaced shape and unsubscribe a while after the last lease is released", async () => {
             const shape = newGlobalId();
             const a = await loadShape(shape);
             const b = await loadShape(shape);
 
             a!.release();
+            b!.release();
             expect(isLoaded(shape)).toBe(true);
             expect(unsubscribeMock).not.toHaveBeenCalled();
 
-            b!.release();
+            vi.runAllTimers();
             expect(isLoaded(shape)).toBe(false);
             expect(unsubscribeMock).toHaveBeenCalledExactlyOnceWith(shape);
+        });
+
+        it("should reuse a released shape that is loaded again in the meantime", async () => {
+            const shape = newGlobalId();
+            const first = await loadShape(shape);
+            first!.release();
+
+            const second = await loadShape(shape);
+            vi.runAllTimers();
+            expect(second!.id).toBe(first!.id);
+            expect(second!.state).toBe("unplaced");
+            expect(isLeased(second!.id)).toBe(true);
+            expect(subscribeMock).toHaveBeenCalledOnce();
+            expect(fetchMock).toHaveBeenCalledOnce();
+            expect(unsubscribeMock).not.toHaveBeenCalled();
+
+            second!.release();
+            vi.runAllTimers();
+            expect(isLoaded(shape)).toBe(false);
+            expect(unsubscribeMock).toHaveBeenCalledExactlyOnceWith(shape);
+        });
+
+        it("should drop a released shape that becomes unavailable in the meantime", async () => {
+            const shape = newGlobalId();
+            const lease = await loadShape(shape);
+            lease!.release();
+
+            onUnavailable(shape);
+            expect(isLoaded(shape)).toBe(false);
+            vi.runAllTimers();
+            // The server already dropped the subscription
+            expect(unsubscribeMock).not.toHaveBeenCalled();
         });
 
         it("should keep a placed shape", async () => {
@@ -202,6 +243,7 @@ describe("Loaded shapes", () => {
             const lease = await loadShape(shape);
 
             lease!.release();
+            vi.runAllTimers();
             expect(knownId(id)).toBe(true);
             expect(isLeased(id)).toBe(false);
             expect(unsubscribeMock).toHaveBeenCalledExactlyOnceWith(shape);

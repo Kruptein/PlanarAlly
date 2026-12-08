@@ -10,13 +10,14 @@ import type { RuleRef } from "../game/systems/compendium/types";
 import { modalSystem } from "../game/systems/modals";
 import { modalState } from "../game/systems/modals/state";
 import type { FullModal } from "../game/systems/modals/types";
-import { registerContextMenuEntry, registerTab } from "../game/systems/ui/mods";
+import { registerCharacterContextMenuEntry, registerContextMenuEntry, registerTab } from "../game/systems/ui/mods";
 
 import { getModApi, provideModApi } from "./apis";
 import { getDataBlockFunctions } from "./db";
 import { prefillDice, rollDice, simplifyDiceExpression, useSimplifiedDice } from "./dice";
 import type { HostSystems, HostSystemsState } from "./hostSystems";
 import { trackRegistration } from "./registry";
+import { buildShapesApi } from "./shapes";
 
 function addModal(modal: FullModal): () => void {
     const index = modalSystem.addModal(modal);
@@ -40,6 +41,9 @@ export async function buildModApi(modId: string, tag: string): Promise<GameApi> 
             shape: {
                 registerContextMenuEntry: (entry) => trackRegistration(modId, registerContextMenuEntry(entry)),
                 registerTab: (tab, filter) => trackRegistration(modId, registerTab(tab, filter)),
+            },
+            characters: {
+                registerContextMenuEntry: (entry) => trackRegistration(modId, registerCharacterContextMenuEntry(entry)),
             },
             modals: {
                 add: (modal) => trackRegistration(modId, addModal(modal)),
@@ -65,6 +69,7 @@ export async function buildModApi(modId: string, tag: string): Promise<GameApi> 
         },
         getGlobalId,
         getShape,
+        shapes: buildShapesApi(modId),
         eventBus: {
             on: (event, handler) => trackRegistration(modId, eventBus.on(event as never, handler as never)),
             once: (event, handler) => trackRegistration(modId, eventBus.once(event as never, handler as never)),

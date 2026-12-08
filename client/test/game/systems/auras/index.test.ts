@@ -7,6 +7,12 @@ vi.mock("../../../../src/store/activeShape", () => ({
     },
 }));
 
+// Owned tokens only include placed shapes, the test shapes are not on a layer
+vi.mock(import("../../../../src/game/id"), async (importOriginal) => ({
+    ...(await importOriginal()),
+    isPlaced: () => true,
+}));
+
 import { NO_SYNC, SERVER_SYNC, UI_SYNC } from "../../../../src/core/models/types";
 import { socket } from "../../../../src/game/api/socket";
 import { accessSystem } from "../../../../src/game/systems/access";
@@ -30,7 +36,7 @@ function toAccessMap(access: { default: AccessConfig }): AccessMap {
 
 describe("Aura System", () => {
     beforeEach(() => {
-        auraSystem.clear();
+        auraSystem.clear("leaving", new Set());
         visionState.clear();
         addVisionSpy.mockClear();
         removeVisionSpy.mockClear();
@@ -72,6 +78,7 @@ describe("Aura System", () => {
             // setup
             const id = await generateTestLocalId(await generateTestShape({ floor: "test" }));
             accessSystem.import(id, toAccessMap({ default: { edit: false, movement: false, vision: true } }), "load");
+            accessSystem.place(id);
             const aura = generateTestAura();
             auraSystem.importLate(id, [aura], "load");
             const aura2 = generateTestAura({ visible: false, visionSource: false });

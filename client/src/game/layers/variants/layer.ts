@@ -5,11 +5,12 @@ import { g2l, l2g, l2gz } from "../../../core/conversions";
 import { Ray, cloneP, toLP } from "../../../core/geometry";
 import type { LocalId } from "../../../core/id";
 import { InvalidationMode, SyncMode, UI_SYNC } from "../../../core/models/types";
+import { placeInSystems } from "../../../core/systems";
 import { callbackProvider } from "../../../core/utils";
 import { debugLayers } from "../../../localStorageHelpers";
 import { activeShapeStore } from "../../../store/activeShape";
 import { sendRemoveShapes, sendShapeOrder } from "../../api/emits/shape/core";
-import { dropId, getGlobalId, getShape } from "../../id";
+import { dropId, getGlobalId, getShape, isLeased } from "../../id";
 import type { ILayer } from "../../interfaces/layer";
 import type { IShape } from "../../interfaces/shape";
 import { LayerName } from "../../models/floor";
@@ -18,6 +19,7 @@ import { addOperation } from "../../operations/undo";
 import { drawAuras } from "../../rendering/auras";
 import { drawTear } from "../../rendering/basic";
 import { drawCells } from "../../rendering/grid";
+import { unplaceShape } from "../../shapes/loaded";
 import { createOnServer, fromSystemForm, instantiateCompactForm, loadFromServer } from "../../shapes/transformations";
 import { BoundingRect } from "../../shapes/variants/simple/boundingRect";
 import { accessSystem } from "../../systems/access";
@@ -268,6 +270,7 @@ export class Layer implements ILayer {
 
     addShape(shape: IShape, sync: SyncMode, invalidate: InvalidationMode): void {
         shape.setLayer(this.floor, this.name);
+        placeInSystems(shape.id);
 
         this.shapes.push(shape);
         this.addShapeToSectors(shape.id, shape.getAuraAABB());
@@ -346,7 +349,7 @@ export class Layer implements ILayer {
     }
 
     private async setServerShape(serverShape: ApiShape): Promise<void> {
-        const compact = await loadFromServer(serverShape, this.floor, this.name);
+        const compact = await loadFromServer(serverShape, { floor: this.floor, layer: this.name });
         instantiateCompactForm(compact, "load", (shape) => {
             let invalidate = InvalidationMode.NO;
             if (visionState.state.mode === VisibilityMode.TRIANGLE_ITERATIVE) {
@@ -368,6 +371,9 @@ export class Layer implements ILayer {
             return false;
         }
 
+        // A leased shape stays loaded (without a layer) instead of being dropped
+        const unplace = options.dropShapeId && isLeased(shape.id);
+
         if (locationSettingsState.raw.spawnLocations.value.includes(gId)) {
             locationSettingsSystem.setSpawnLocations(
                 locationSettingsState.raw.spawnLocations.value.filter((s) => s !== gId),
@@ -384,7 +390,8 @@ export class Layer implements ILayer {
             visionState.removeShapeFromSourcesInView(this.floor, shape.id);
         }
 
-        groupSystem.removeGroupMember(shape.id, false);
+        // The group is the shape's own data, which a shape that stays loaded keeps
+        if (!unplace) groupSystem.removeGroupMember(shape.id, false);
 
         if (options.sync !== SyncMode.NO_SYNC && !shape.preventSync)
             sendRemoveShapes({ uuids: [gId], temporary: options.sync === SyncMode.TEMP_SYNC });
@@ -396,7 +403,8 @@ export class Layer implements ILayer {
         // Needs to be retrieved before dropping the ID
         const triggersVisionRecalc = shape.triggersVisionRecalc;
 
-        if (options.dropShapeId) dropId(shape.id);
+        if (unplace) unplaceShape(shape);
+        else if (options.dropShapeId) dropId(shape.id);
         markerSystem.removeMarker(shape.id, true);
 
         if (this.isActiveLayer) selectedSystem.remove(shape.id);

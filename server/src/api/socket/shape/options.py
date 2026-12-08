@@ -1,4 +1,5 @@
 import json
+from collections.abc import Awaitable, Callable
 from typing import Any
 
 from pydantic_core import MISSING
@@ -28,24 +29,57 @@ from ...models.shape.options import (
 from ...models.tracker import ApiOptionalTracker, ApiTracker, ShapeSetTrackerValue, TrackerMove, TrackerSwapOrdering
 from ..character import send_character_update
 from ..constants import GAME_NS
+from ..shape_subscriptions import get_shape_rooms, get_shape_sids
 from .utils import create_tracker_from_data, get_owner_sids, get_shape_or_none
 
 
 async def send_name(
     data: ShapeSetStringValue,
     *,
-    room: str,
+    room: str | list[str],
     skip_sid: str | None = None,
 ):
     await _send_game("Shape.Options.Name.Set", data, room=room, skip_sid=skip_sid)
 
 
-async def send_new_tracker(data: ApiTracker, *, room: str, skip_sid: str | None = None):
+async def send_new_tracker(data: ApiTracker, *, room: str | list[str], skip_sid: str | None = None):
     await _send_game("Shape.Options.Tracker.Create", data, room=room, skip_sid=skip_sid)
 
 
-async def send_new_aura(data: ApiAura, *, room: str, skip_sid: str | None = None):
+async def send_new_aura(data: ApiAura, *, room: str | list[str], skip_sid: str | None = None):
     await _send_game("Shape.Options.Aura.Create", data, room=room, skip_sid=skip_sid)
+
+
+def _option_viewers(shape: Shape, visible: bool, skip_sid: str) -> set[str]:
+    """The clients that receive an option of the shape, as with creating it."""
+    if visible:
+        return set(get_shape_sids(shape, skip_sid=skip_sid))
+    return set(get_owner_sids(shape, skip_sid=skip_sid))
+
+
+async def send_option_move(
+    event: str,
+    data: Any,
+    *,
+    old_shape: Shape,
+    new_shape: Shape,
+    visible: bool,
+    send_new: Callable[[str], Awaitable[None]],
+    skip_sid: str,
+) -> None:
+    """
+    Clients move the option between the shapes they know (e.g. only removing it if they don't know the new shape).
+    Clients that only get to see it on the new shape (e.g. they don't know the old shape) get it as a new option.
+    """
+    await _send_game(
+        event,
+        data,
+        skip_sid=skip_sid,
+        room=list({*get_shape_rooms(old_shape), *get_shape_rooms(new_shape)}),
+    )
+    old_viewers = _option_viewers(old_shape, visible, skip_sid)
+    for psid in _option_viewers(new_shape, visible, skip_sid) - old_viewers:
+        await send_new(psid)
 
 
 @sio.on("Shape.Options.Invisible.Set", namespace=GAME_NS)
@@ -66,7 +100,7 @@ async def set_invisible(sid: str, raw_data: Any):
         "Shape.Options.Invisible.Set",
         data,
         skip_sid=sid,
-        room=pr.active_location.get_path(),
+        room=get_shape_rooms(shape),
     )
 
 
@@ -88,7 +122,7 @@ async def set_defeated(sid: str, raw_data: Any):
         "Shape.Options.Defeated.Set",
         data,
         skip_sid=sid,
-        room=pr.active_location.get_path(),
+        room=get_shape_rooms(shape),
     )
 
 
@@ -110,7 +144,7 @@ async def set_odd_hex_orientation(sid: str, raw_data: Any):
         "Shape.Options.OddHexOrientation.Set",
         data,
         skip_sid=sid,
-        room=pr.active_location.get_path(),
+        room=get_shape_rooms(shape),
     )
 
 
@@ -133,7 +167,7 @@ async def set_size(sid: str, raw_data: Any):
         "Shape.Options.Size.Set",
         data,
         skip_sid=sid,
-        room=pr.active_location.get_path(),
+        room=get_shape_rooms(shape),
     )
 
 
@@ -155,7 +189,7 @@ async def set_show_cells(sid: str, raw_data: Any):
         "Shape.Options.ShowCells.Set",
         data,
         skip_sid=sid,
-        room=pr.active_location.get_path(),
+        room=get_shape_rooms(shape),
     )
 
 
@@ -177,7 +211,7 @@ async def set_cell_fill_colour(sid: str, raw_data: Any):
         "Shape.Options.CellFillColour.Set",
         data,
         skip_sid=sid,
-        room=pr.active_location.get_path(),
+        room=get_shape_rooms(shape),
     )
 
 
@@ -199,7 +233,7 @@ async def set_cell_stroke_colour(sid: str, raw_data: Any):
         "Shape.Options.CellStrokeColour.Set",
         data,
         skip_sid=sid,
-        room=pr.active_location.get_path(),
+        room=get_shape_rooms(shape),
     )
 
 
@@ -221,7 +255,7 @@ async def set_cell_stroke_width(sid: str, raw_data: Any):
         "Shape.Options.CellStrokeWidth.Set",
         data,
         skip_sid=sid,
-        room=pr.active_location.get_path(),
+        room=get_shape_rooms(shape),
     )
 
 
@@ -243,7 +277,7 @@ async def set_locked(sid: str, raw_data: Any):
         "Shape.Options.Locked.Set",
         data,
         skip_sid=sid,
-        room=pr.active_location.get_path(),
+        room=get_shape_rooms(shape),
     )
 
 
@@ -265,7 +299,7 @@ async def set_movement_block(sid: str, raw_data: Any):
         "Shape.Options.MovementBlock.Set",
         data,
         skip_sid=sid,
-        room=pr.active_location.get_path(),
+        room=get_shape_rooms(shape),
     )
 
 
@@ -287,7 +321,7 @@ async def set_vision_block(sid: str, raw_data: Any):
         "Shape.Options.VisionBlock.Set",
         data,
         skip_sid=sid,
-        room=pr.active_location.get_path(),
+        room=get_shape_rooms(shape),
     )
 
 
@@ -309,7 +343,7 @@ async def remove_tracker(sid: str, raw_data: Any):
         "Shape.Options.Tracker.Remove",
         data,
         skip_sid=sid,
-        room=pr.active_location.get_path(),
+        room=get_shape_rooms(shape),
     )
 
 
@@ -331,7 +365,7 @@ async def remove_aura(sid: str, raw_data: Any):
         "Shape.Options.Aura.Remove",
         data,
         skip_sid=sid,
-        room=pr.active_location.get_path(),
+        room=get_shape_rooms(shape),
     )
 
 
@@ -350,9 +384,9 @@ async def set_name(sid: str, raw_data: Any):
     shape.save()
 
     if shape.name_visible:
-        await send_name(data, room=pr.active_location.get_path(), skip_sid=sid)
+        await send_name(data, room=get_shape_rooms(shape), skip_sid=sid)
     else:
-        for _sid in get_owner_sids(pr, shape, skip_sid=sid):
+        for _sid in get_owner_sids(shape, skip_sid=sid):
             await send_name(data, room=_sid)
 
     if character := shape.character:
@@ -373,16 +407,16 @@ async def set_name_visible(sid: str, raw_data: Any):
     shape.name_visible = data.value
     shape.save()
 
-    owners = [*get_owner_sids(pr, shape, skip_sid=sid)]
+    owners = [*get_owner_sids(shape, skip_sid=sid)]
 
     await _send_game(
         "Shape.Options.NameVisible.Set",
         data,
         skip_sid=sid,
-        room=pr.active_location.get_path(),
+        room=get_shape_rooms(shape),
     )
 
-    for psid in game_state.get_sids(active_location=pr.active_location, skip_sid=sid):
+    for psid in get_shape_sids(shape, skip_sid=sid):
         if psid in owners:
             continue
         await send_name(
@@ -409,7 +443,7 @@ async def set_show_badge(sid: str, raw_data: Any):
         "Shape.Options.ShowBadge.Set",
         data,
         skip_sid=sid,
-        room=pr.active_location.get_path(),
+        room=get_shape_rooms(shape),
     )
 
 
@@ -431,7 +465,7 @@ async def set_stroke_colour(sid: str, raw_data: Any):
         "Shape.Options.StrokeColour.Set",
         data,
         skip_sid=sid,
-        room=pr.active_location.get_path(),
+        room=get_shape_rooms(shape),
     )
 
 
@@ -453,7 +487,7 @@ async def set_fill_colour(sid: str, raw_data: Any):
         "Shape.Options.FillColour.Set",
         data,
         skip_sid=sid,
-        room=pr.active_location.get_path(),
+        room=get_shape_rooms(shape),
     )
 
 
@@ -470,11 +504,11 @@ async def create_tracker(sid: str, raw_data: Any):
 
     tracker = create_tracker_from_data(data)
 
-    owners = [*get_owner_sids(pr, shape, skip_sid=sid)]
+    owners = [*get_owner_sids(shape, skip_sid=sid)]
     for psid in owners:
         await send_new_tracker(data, room=psid)
     if tracker.visible:
-        for psid in game_state.get_sids(active_location=pr.active_location, skip_sid=sid):
+        for psid in get_shape_sids(shape, skip_sid=sid):
             if psid in owners:
                 continue
             await send_new_tracker(data, room=psid)
@@ -501,14 +535,14 @@ async def update_tracker(sid: str, raw_data: Any):
     safe_update_model_from_dict(tracker, raw_data)
     tracker.save()
 
-    owners = [*get_owner_sids(pr, shape, skip_sid=sid)]
+    owners = [*get_owner_sids(shape, skip_sid=sid)]
     for psid in owners:
         await _send_game(
             "Shape.Options.Tracker.Update",
             raw_data,
             room=psid,
         )
-    for psid in game_state.get_sids(active_location=pr.active_location, skip_sid=sid):
+    for psid in get_shape_sids(shape, skip_sid=sid):
         if psid in owners:
             continue
         if changed_visible:
@@ -536,14 +570,18 @@ async def move_tracker(sid: str, raw_data: Any):
         return
 
     tracker = Tracker.get_by_id(data.tracker)
+    old_shape = tracker.shape
     tracker.shape = new_shape
     tracker.save()
 
-    await _send_game(
+    await send_option_move(
         "Shape.Options.Tracker.Move",
         raw_data,
+        old_shape=old_shape,
+        new_shape=new_shape,
+        visible=tracker.visible,
+        send_new=lambda psid: send_new_tracker(tracker.as_pydantic(), room=psid),
         skip_sid=sid,
-        room=pr.active_location.get_path(),
     )
 
 
@@ -551,7 +589,6 @@ async def move_tracker(sid: str, raw_data: Any):
 @auth.login_required(app, sio, "game")
 async def swap_ordering(sid: str, raw_data: Any):
     data = TrackerSwapOrdering(**raw_data)
-    pr: PlayerRoom = game_state.get(sid)
     tracker = Tracker.get_by_id(data.tracker)
     other_tracker = Tracker.get_by_id(data.other_tracker)
     if tracker.shape == other_tracker.shape:
@@ -565,7 +602,7 @@ async def swap_ordering(sid: str, raw_data: Any):
             "Shape.Options.Tracker.SwapOrdering",
             raw_data,
             skip_sid=sid,
-            room=pr.active_location.get_path(),
+            room=get_shape_rooms(tracker.shape),
         )
 
 
@@ -584,11 +621,11 @@ async def create_aura(sid: str, raw_data: Any):
     aura = Aura.create(**model)
     aura.save()
 
-    owners = [*get_owner_sids(pr, shape, skip_sid=sid)]
+    owners = [*get_owner_sids(shape, skip_sid=sid)]
     for psid in owners:
         await send_new_aura(data, room=psid)
     if aura.visible:
-        for psid in game_state.get_sids(active_location=pr.active_location, skip_sid=sid):
+        for psid in get_shape_sids(shape, skip_sid=sid):
             if psid in owners:
                 continue
             await send_new_aura(data, room=psid)
@@ -615,10 +652,10 @@ async def update_aura(sid: str, raw_data: Any):
     safe_update_model_from_dict(aura, raw_data)
     aura.save()
 
-    owners = [*get_owner_sids(pr, shape, skip_sid=sid)]
+    owners = [*get_owner_sids(shape, skip_sid=sid)]
     for psid in owners:
         await _send_game("Shape.Options.Aura.Update", raw_data, room=psid)
-    for psid in game_state.get_sids(active_location=pr.active_location, skip_sid=sid):
+    for psid in get_shape_sids(shape, skip_sid=sid):
         if psid in owners:
             continue
         if changed_visible:
@@ -646,14 +683,18 @@ async def move_aura(sid: str, raw_data: Any):
         return
 
     aura = Aura.get_by_id(data.aura)
+    old_shape = aura.shape
     aura.shape = new_shape
     aura.save()
 
-    await _send_game(
+    await send_option_move(
         "Shape.Options.Aura.Move",
         data,
+        old_shape=old_shape,
+        new_shape=new_shape,
+        visible=aura.visible,
+        send_new=lambda psid: send_new_aura(aura.as_pydantic(), room=psid),
         skip_sid=sid,
-        room=pr.active_location.get_path(),
     )
 
 
@@ -675,7 +716,7 @@ async def set_is_door(sid: str, raw_data: Any):
         "Shape.Options.IsDoor.Set",
         data,
         skip_sid=sid,
-        room=pr.active_location.get_path(),
+        room=get_shape_rooms(shape),
     )
 
 
@@ -721,7 +762,7 @@ async def set_door_permissions(sid: str, raw_data: Any):
         "Shape.Options.Door.Permissions.Set",
         data,
         skip_sid=sid,
-        room=pr.active_location.get_path(),
+        room=get_shape_rooms(shape),
     )
 
 
@@ -742,7 +783,7 @@ async def set_door_toggle_mode(sid: str, raw_data: Any):
         "Shape.Options.Door.ToggleMode.Set",
         data,
         skip_sid=sid,
-        room=pr.active_location.get_path(),
+        room=get_shape_rooms(shape),
     )
 
 
@@ -764,7 +805,7 @@ async def set_is_teleport_zone(sid: str, raw_data: Any):
         "Shape.Options.IsTeleportZone.Set",
         data,
         skip_sid=sid,
-        room=pr.active_location.get_path(),
+        room=get_shape_rooms(shape),
     )
 
 
@@ -785,7 +826,7 @@ async def set_is_immediate_teleport_zone(sid: str, raw_data: Any):
         "Shape.Options.IsImmediateTeleportZone.Set",
         data,
         skip_sid=sid,
-        room=pr.active_location.get_path(),
+        room=get_shape_rooms(shape),
     )
 
 
@@ -806,7 +847,7 @@ async def set_tp_permissions(sid: str, raw_data: Any):
         "Shape.Options.TeleportZonePermissions.Set",
         data,
         skip_sid=sid,
-        room=pr.active_location.get_path(),
+        room=get_shape_rooms(shape),
     )
 
 
@@ -827,7 +868,7 @@ async def set_tp_target(sid: str, raw_data: Any):
         "Shape.Options.TeleportZoneTarget.Set",
         data,
         skip_sid=sid,
-        room=pr.active_location.get_path(),
+        room=get_shape_rooms(shape),
     )
 
 
@@ -848,7 +889,7 @@ async def set_skip_draw(sid: str, raw_data: Any):
         "Shape.Options.SkipDraw.Set",
         data,
         skip_sid=sid,
-        room=pr.active_location.get_path(),
+        room=get_shape_rooms(shape),
     )
 
 
@@ -869,7 +910,7 @@ async def set_mirrored(sid: str, raw_data: Any):
         "Shape.Options.Mirrored.Set",
         data,
         skip_sid=sid,
-        room=pr.active_location.get_path(),
+        room=get_shape_rooms(shape),
     )
 
 
@@ -908,5 +949,5 @@ async def set_svg_asset(sid: str, raw_data: Any):
         "Shape.Options.SvgAsset.Set",
         data,
         skip_sid=sid,
-        room=pr.active_location.get_path(),
+        room=get_shape_rooms(shape),
     )

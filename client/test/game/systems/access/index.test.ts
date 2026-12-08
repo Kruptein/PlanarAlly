@@ -1,5 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+// Owned tokens only include placed shapes, the test shapes are not on a layer
+vi.mock(import("../../../../src/game/id"), async (importOriginal) => ({
+    ...(await importOriginal()),
+    isPlaced: () => true,
+}));
+
 import type { LocalId } from "../../../../src/core/id";
 import { NO_SYNC, SERVER_SYNC, UI_SYNC } from "../../../../src/core/models/types";
 import { socket } from "../../../../src/game/api/socket";
@@ -56,7 +62,7 @@ function accessCheck(id: LocalId, access: AccessConfig, limiter: boolean = false
 
 describe("Access System", () => {
     beforeEach(() => {
-        accessSystem.clear();
+        accessSystem.clear("leaving", new Set());
         errorSpy.mockClear();
         emitSpy.mockClear();
         addOwnedTokenSpy.mockClear();
@@ -94,6 +100,21 @@ describe("Access System", () => {
                 movement: false,
                 vision: true,
             });
+        });
+        it("should only register owned tokens once placed", async () => {
+            // setup
+            const id = await generateTestLocalId();
+            accessSystem.import(
+                id,
+                toAccessMap({ default: { edit: true, movement: true, vision: true }, extra: [] }),
+                "load",
+            );
+            // test
+            expect(addOwnedTokenSpy).not.toHaveBeenCalled();
+            expect(accessState.raw.ownedTokens.get("vision")?.has(id) ?? false).toBe(false);
+
+            accessSystem.place(id);
+            expect(accessState.raw.ownedTokens.get("vision")?.has(id)).toBe(true);
         });
     });
     describe("getDefault", () => {

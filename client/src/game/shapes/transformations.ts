@@ -38,11 +38,11 @@ import { getImageSrcFromHash } from "../../assets/utils";
 import { toGP } from "../../core/geometry";
 import type { GlobalId, LocalId } from "../../core/id";
 import { SyncMode } from "../../core/models/types";
-import { getShapeSystems } from "../../core/systems";
+import { getShapeSystems, unloadFromSystems } from "../../core/systems";
 import type { SystemInformMode } from "../../core/systems/models";
 import { uuidv4 } from "../../core/utils";
 import { sendShapeAdd } from "../api/emits/shape/core";
-import { getGlobalId, getShape, reserveLocalId } from "../id";
+import { getGlobalId, getLocalId, getShape, isPlaced, knownId, reserveLocalId, unloadToReservation } from "../id";
 import type { IShape } from "../interfaces/shape";
 import type { FloorId, LayerName } from "../models/floor";
 import type { ServerShapeOptions, ShapeOptions } from "../models/shapes";
@@ -60,13 +60,18 @@ import { Polygon } from "./variants/polygon";
 import { Rect } from "./variants/rect";
 import { Text } from "./variants/text";
 
+export interface Placement {
+    floor: FloorId;
+    layer: LayerName;
+}
+
 export interface CompactForm {
     id: LocalId;
     core: CompactShapeCore;
     subShape: CompactSubShapeCore;
     systems: Record<string, unknown>;
-    floor: FloorId;
-    layer: LayerName;
+    // Undefined for shapes that are not placed
+    placement: Placement | undefined;
 }
 
 /**
@@ -88,8 +93,10 @@ export function fromSystemForm(shapeId: LocalId): CompactForm {
 
     return cloneDeep({
         id: shapeId,
-        floor: shape.floor!.id,
-        layer: shape.layer!.name,
+        placement:
+            shape.floorId === undefined || shape.layer === undefined
+                ? undefined
+                : { floor: shape.floorId, layer: shape.layer.name },
         core: {
             type_: shape.type,
             uuid,
@@ -125,6 +132,20 @@ export function instantiateCompactForm(
 
     if (mode !== "load") {
         compact.core.uuid = uuidv4();
+    } else {
+        // The shape can already be loaded without being placed (see shapes/loaded.ts),
+        // it's updated with the new data instead, as updates for it can have been missed.
+        const existing = getLocalId(compact.core.uuid, false);
+        if (existing !== undefined && knownId(existing) && !isPlaced(existing)) {
+            const shape = getShape(existing)!;
+            if (shape.type === compact.core.type_) {
+                compact.id = existing;
+                updateFromCompact(shape, compact);
+                unloadFromSystems(existing);
+                return runImportSystems(shape, compact, mode, layerAddCallback);
+            }
+            unloadToReservation(existing);
+        }
     }
     // A character is linked to a single shape
     if (mode === "duplicate") {
@@ -141,6 +162,20 @@ export function instantiateCompactForm(
     compact.id = newShape.id;
 
     return runImportSystems(newShape, compact, mode, layerAddCallback);
+}
+
+// Points are only updated once the shape is placed
+function updateFromCompact(shape: IShape, compact: CompactForm): void {
+    const { core, subShape } = compact;
+    shape.fromCompact(core, subShape);
+    const points: [number, number][] = [[core.x, core.y]];
+    if (core.type_ === "line") {
+        const line = subShape as LineCompactCore;
+        points.push([line.x2, line.y2]);
+    } else if (core.type_ === "polygon") {
+        points.push(...(subShape as PolygonCompactCore).vertices);
+    }
+    shape.setPositionRepresentation({ angle: core.angle, points });
 }
 
 function importSystemForms(compact: CompactForm, mode: SystemInformMode, late: boolean = false): void {
@@ -167,9 +202,9 @@ function runImportSystems(
     return shape;
 }
 
-export async function loadFromServer(serverShape: ApiShape, floor: FloorId, layer: LayerName): Promise<CompactForm> {
+export async function loadFromServer(serverShape: ApiShape, placement: Placement | undefined): Promise<CompactForm> {
     const id = reserveLocalId(serverShape.uuid);
-    return await createCompactFromServerData(serverShape, id, floor, layer);
+    return await createCompactFromServerData(serverShape, id, placement);
 }
 
 export function createOnServer(compact: CompactForm, sync: SyncMode): void {
@@ -185,13 +220,13 @@ export function createOnServer(compact: CompactForm, sync: SyncMode): void {
             template: true,
         };
     } else {
-        let floor;
-        if (compact.floor !== undefined) floor = floorSystem.getFloor({ id: compact.floor })?.name;
-        if (floor === undefined) throw new Error("Floor not found");
+        const { placement } = compact;
+        const floor = placement === undefined ? undefined : floorSystem.getFloor({ id: placement.floor })?.name;
+        if (placement === undefined || floor === undefined) throw new Error("Floor not found");
         data = {
             shape,
             floor,
-            layer: compact.layer,
+            layer: placement.layer,
             temporary: sync === SyncMode.TEMP_SYNC,
         };
     }
@@ -424,8 +459,7 @@ function createServerDataFromCompact(compact: CompactForm): ApiShape {
 async function createCompactFromServerData(
     serverShape: ApiShape,
     id: LocalId,
-    floor: FloorId,
-    layer: LayerName,
+    placement: Placement | undefined,
 ): Promise<CompactForm> {
     const options: Partial<ServerShapeOptions> =
         // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
@@ -459,8 +493,7 @@ async function createCompactFromServerData(
 
     const compact: CompactForm = {
         id,
-        floor,
-        layer,
+        placement,
         core: {
             type_: serverShape.type_ as SHAPE_TYPE,
             uuid: serverShape.uuid,

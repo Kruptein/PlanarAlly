@@ -90,6 +90,13 @@ export async function fetchFullShape(shapeId: GlobalId): Promise<{ shape: ApiSha
     return (await socket.emitWithAck("Shape.Get", shapeId)) as { shape: ApiShape } | undefined;
 }
 
+// Resolves to false if the server refused the subscription (unknown shape or no access)
+export async function sendShapeSubscribe(shapeId: GlobalId): Promise<boolean> {
+    return (await socket.emitWithAck("Shape.Subscribe", shapeId)) === true;
+}
+
+export const sendShapeUnsubscribe = wrapSocket<GlobalId>("Shape.Unsubscribe");
+
 // helpers
 
 const _sendRectSizeUpdate = wrapSocket<ShapeRectSizeUpdate>("Shape.Rect.Size.Update");

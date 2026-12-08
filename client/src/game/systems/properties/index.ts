@@ -4,8 +4,8 @@ import { watch } from "vue";
 import type { ApiCoreShape } from "../../../apiTypes";
 import type { LocalId } from "../../../core/id";
 import type { Sync } from "../../../core/models/types";
-import { registerSystem } from "../../../core/systems";
-import type { ShapeSystem, SystemInformMode } from "../../../core/systems/models";
+import { clearExcept, registerSystem } from "../../../core/systems";
+import type { ShapeSystem, SystemClearReason, SystemInformMode } from "../../../core/systems/models";
 import {
     sendShapeSetBlocksMovement,
     sendShapeSetBlocksVision,
@@ -45,9 +45,9 @@ class PropertiesSystem implements ShapeSystem<Partial<ShapeProperties>> {
 
     // CORE
 
-    clear(): void {
-        $.data.clear();
-        mutable.data.clear();
+    clear(_reason: SystemClearReason, kept: ReadonlySet<LocalId>): void {
+        clearExcept($.data, kept);
+        clearExcept(mutable.data, kept);
     }
 
     drop(id: LocalId): void {
@@ -56,7 +56,10 @@ class PropertiesSystem implements ShapeSystem<Partial<ShapeProperties>> {
     }
 
     import(id: LocalId, data: Partial<ShapeProperties>, _mode: SystemInformMode): void {
-        mutable.data.set(id, { ...DEFAULT(), ...data });
+        const properties = { ...DEFAULT(), ...data };
+        mutable.data.set(id, properties);
+        // Leases are kept when a shape is unloaded, so the state can still be in use from before its data was replaced
+        if (this.shapeLeases.has(id)) $.data.set(id, { ...properties });
     }
 
     export(id: LocalId): ShapeProperties {

@@ -13,7 +13,7 @@ import { coreStore } from "../store/core";
 
 import { requestAssetTemplates } from "./api/emits/asset";
 import { fetchFullShape, sendShapesMove } from "./api/emits/shape/core";
-import { getLocalId, getShape } from "./id";
+import { getPlacedId, getShape } from "./id";
 import { moveShapes } from "./operations/movement";
 import { loadFromServer } from "./shapes/transformations";
 import { Asset } from "./shapes/variants/asset";
@@ -79,7 +79,7 @@ async function dropHelper(assetInfo: DropAssetInfo, location: GlobalPoint): Prom
         if (character === undefined) {
             throw new Error("Unknown character ID encountered");
         }
-        const shapeId = getLocalId(character.shapeId, false);
+        const shapeId = getPlacedId(character.shapeId);
 
         if (shapeId !== undefined) {
             const shape = getShape(shapeId);
@@ -118,7 +118,7 @@ async function loadTemplate(template: AssetTemplateInfo, position: GlobalPoint):
         const { shape } = data;
         await Promise.all(shape.notes.map((note) => noteSystem.loadNote(note)));
         const layer = floorState.currentLayer.value!;
-        const compact = await loadFromServer(shape, layer.floor, layer.name);
+        const compact = await loadFromServer(shape, { floor: layer.floor, layer: layer.name });
         compact.core.x = position.x;
         compact.core.y = position.y;
         compact.systems.notes = shape.notes.map((note) => note.uuid);

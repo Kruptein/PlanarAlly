@@ -1,15 +1,13 @@
 from collections.abc import Generator
-from typing import Any, cast
+from typing import Any
 
 from pydantic import TypeAdapter
 
 from ... import auth
 from ...api.socket.constants import GAME_NS
 from ...app import app, sio
-from ...db.models.character import Character
 from ...db.models.data_block import DataBlock
 from ...db.models.player_room import PlayerRoom
-from ...db.models.room import Room
 from ...db.models.room_data_block import RoomDataBlock
 from ...db.models.shape import Shape
 from ...db.models.shape_data_block import ShapeDataBlock
@@ -40,22 +38,13 @@ db_mapper = {
 ROOM_ACCESS_LEVELS: set[DataBlockAccessLevel] = {"dm", "room"}
 
 
-def _get_shape_room(shape: Shape) -> Room | None:
-    if shape.layer is not None:
-        return cast(Room, shape.layer.floor.location.room)
-    # Shapes without a layer are characters that are not placed on any map
-    if character := Character.get_or_none(shape=shape):
-        return character.campaign
-    return None
-
-
 def _get_scope(data: ApiDataBlock, pr: PlayerRoom) -> tuple[bool, Shape | None]:
     """Returns whether the DataBlock belongs to the active room and the associated shape for shape DataBlocks."""
     if data.category != "shape":
         return True, None
 
     shape = Shape.get_or_none(uuid=data.shape)
-    if shape is None or _get_shape_room(shape) != pr.room:
+    if shape is None or shape.room != pr.room:
         return False, None
     return True, shape
 

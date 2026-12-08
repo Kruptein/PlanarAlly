@@ -37,7 +37,7 @@ async def add_shape_custom_data(sid: str, raw_data: Any):
         reference=data.reference,
     )
 
-    for psid in get_owner_sids(pr, shape, skip_sid=sid):
+    for psid in get_owner_sids(shape, skip_sid=sid):
         await _send_game(
             "Shape.CustomData.Add",
             raw_data,
@@ -69,7 +69,7 @@ async def remove_shape_custom_data(sid: str, raw_data: Any):
 
     scd.delete_instance(True)
 
-    for psid in get_owner_sids(pr, shape, skip_sid=sid):
+    for psid in get_owner_sids(shape, skip_sid=sid):
         await _send_game(
             "Shape.CustomData.Remove",
             raw_data,
@@ -105,7 +105,7 @@ async def update_shape_custom_data(sid: str, raw_data: Any):
     scd.reference = data.reference
     scd.save()
 
-    for psid in get_owner_sids(pr, shape, skip_sid=sid):
+    for psid in get_owner_sids(shape, skip_sid=sid):
         await _send_game(
             "Shape.CustomData.Update",
             raw_data,
@@ -140,7 +140,7 @@ async def update_shape_custom_data_name(sid: str, raw_data: list[Any]):
     scd.name = new_name
     scd.save()
 
-    for psid in get_owner_sids(pr, shape, skip_sid=sid):
+    for psid in get_owner_sids(shape, skip_sid=sid):
         await _send_game(
             "Shape.CustomData.Update.Name",
             raw_data,

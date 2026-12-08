@@ -285,6 +285,15 @@ export abstract class Shape implements IShape {
         this.layer?.enterLayer(this);
     }
 
+    unsetLayer(): void {
+        for (const { shape } of this._dependentShapes) {
+            shape.unsetLayer();
+        }
+        this.layer?.exitLayer(this);
+        this.floorId = undefined;
+        this.layerName = undefined;
+    }
+
     getPositionRepresentation(): { angle: number; points: [number, number][] } {
         return { angle: this.angle, points: [toArrayP(this.refPoint)] };
     }
@@ -295,6 +304,8 @@ export abstract class Shape implements IShape {
         this._refPoint = toGP(position.points[0]!);
         this._center = this.__center();
         this.angle = position.angle;
+        // Shapes that are not placed have no vision or light state to update
+        if (this.floorId === undefined) return;
         this.resetVisionIteration();
         this.updateShapeVision(false, false);
 

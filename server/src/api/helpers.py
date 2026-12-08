@@ -9,9 +9,12 @@ async def _send_game(
     event: str,
     data: Any,
     *,
-    room: str | None,
+    room: str | list[str] | None,
     skip_sid: str | None = None,
 ) -> None:
+    # socket.io treats an empty list as an error instead of as no recipients
+    if isinstance(room, list) and len(room) == 0:
+        return
     await sio.emit(event, data, room=room, skip_sid=skip_sid, namespace=GAME_NS)
 
 

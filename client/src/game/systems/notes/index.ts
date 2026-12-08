@@ -3,10 +3,10 @@ import type { DeepReadonly } from "vue";
 import type { ApiCoreShape, ApiNote } from "../../../apiTypes";
 import { Vector, addP, toGP } from "../../../core/geometry";
 import type { GlobalId, LocalId } from "../../../core/id";
-import { registerSystem } from "../../../core/systems";
-import type { ShapeSystem, SystemInformMode } from "../../../core/systems/models";
+import { clearExcept, registerSystem } from "../../../core/systems";
+import type { ShapeSystem, SystemClearReason, SystemInformMode } from "../../../core/systems/models";
 import { word2color } from "../../../core/utils";
-import { getGlobalId, getLocalId, getShape, knownId } from "../../id";
+import { getGlobalId, getPlacedId, getShape, isPlaced } from "../../id";
 import type { IAsset } from "../../interfaces/shapes/asset";
 import { FontAwesomeIcon } from "../../shapes/variants/fontAwesomeIcon";
 
@@ -38,9 +38,14 @@ const { mutableReactive: $, raw, readonly, mutable } = noteState;
 // NoteId[] is enough for undo-redo fixing, as the note itself will not be removed when the shape is removed,
 // only the ShapeNote link will be removed, which we can restore with just the NoteId.
 class NoteSystem implements ShapeSystem<NoteId[]> {
+    // The note links of loaded shapes that are not placed, which are hooked up once they're placed
+    private unplacedLinks = new Map<LocalId, NoteId[]>();
+
     // CORE
 
-    clear(): void {
+    // Kept shapes are not placed, so they only have unplaced links
+    clear(_reason: SystemClearReason, kept: ReadonlySet<LocalId>): void {
+        clearExcept(this.unplacedLinks, kept);
         closeNoteManager();
         $.notes.clear();
         $.shapeNotes.clear();
@@ -52,11 +57,34 @@ class NoteSystem implements ShapeSystem<NoteId[]> {
     }
 
     drop(id: LocalId): void {
+        this.unplacedLinks.delete(id);
         if (!raw.shapeNotes.has1(id)) return;
         $.shapeNotes.delete1(id);
     }
 
+    place(id: LocalId): void {
+        const links = this.unplacedLinks.get(id);
+        if (links === undefined) return;
+        this.unplacedLinks.delete(id);
+        this.importLate(
+            id,
+            links.filter((note) => raw.notes.has(note)),
+            "load",
+        );
+    }
+
+    // The note icons are dependent shapes, which are removed along with the shape
+    unplace(id: LocalId): void {
+        this.unplacedLinks.set(id, [...(raw.shapeNotes.get1(id) ?? [])]);
+        if (raw.shapeNotes.has1(id)) $.shapeNotes.delete1(id);
+    }
+
     importLate(id: LocalId, data: NoteId[], mode: SystemInformMode): void {
+        // Note links are known from the notes themselves, only placed shapes need to be hooked up
+        if (!isPlaced(id)) {
+            this.unplacedLinks.set(id, data);
+            return;
+        }
         if (raw.shapeNotes.has1(id)) return;
 
         const globalId = getGlobalId(id);
@@ -66,8 +94,8 @@ class NoteSystem implements ShapeSystem<NoteId[]> {
         }
     }
 
-    export(_id: LocalId): NoteId[] {
-        return raw.shapeNotes.get1(_id) ?? [];
+    export(id: LocalId): NoteId[] {
+        return raw.shapeNotes.get1(id) ?? this.unplacedLinks.get(id) ?? [];
     }
 
     async fromServerShape(serverShape: ApiCoreShape): Promise<NoteId[]> {
@@ -432,11 +460,6 @@ class NoteSystem implements ShapeSystem<NoteId[]> {
             mutable.iconShapes.set(noteId, [icon.id]);
         }
     }
-}
-
-function getPlacedId(shape: GlobalId): LocalId | undefined {
-    const id = getLocalId(shape, false);
-    return id !== undefined && knownId(id) ? id : undefined;
 }
 
 export const noteSystem = new NoteSystem();

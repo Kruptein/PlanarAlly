@@ -12,6 +12,7 @@ from ...models.access import has_ownership
 from ...state.game import game_state
 from ..helpers import _send_game
 from ..models.character import CharacterCreate
+from .shape_subscriptions import send_unavailable_to_subscribers
 
 
 async def send_character_update(pr: PlayerRoom, character: Character):
@@ -94,3 +95,4 @@ async def remove_character(sid: str, char_id: int):
     # If the associated shape is not placed anywhere, remove it as well
     if shape.layer is None:
         shape.delete_instance(True)
+        await send_unavailable_to_subscribers()

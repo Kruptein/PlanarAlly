@@ -11,6 +11,7 @@ from ....logs import logger
 from ....models.access import has_ownership
 from ....state.game import game_state
 from ...models.tracker import ApiTracker
+from ..shape_subscriptions import get_shape_sids
 
 
 def get_shape_or_none(pr: PlayerRoom, shape_id: str, action: str) -> Shape | None:
@@ -29,8 +30,8 @@ def get_shape_or_none(pr: PlayerRoom, shape_id: str, action: str) -> Shape | Non
     return shape
 
 
-def get_owner_sids(pr: PlayerRoom, shape: Shape, skip_sid=None) -> Generator[str]:
-    for psid in game_state.get_sids(active_location=pr.active_location, skip_sid=skip_sid):
+def get_owner_sids(shape: Shape, skip_sid=None) -> Generator[str]:
+    for psid in get_shape_sids(shape, skip_sid=skip_sid):
         if has_ownership(shape, game_state.get(psid), edit=True):
             yield psid
 

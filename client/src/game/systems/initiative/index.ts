@@ -3,7 +3,7 @@ import type { GlobalId, LocalId } from "../../../core/id";
 import { registerSystem } from "../../../core/systems";
 import type { ShapeSystem, SystemInformMode } from "../../../core/systems/models";
 import { i18n } from "../../../i18n";
-import { getGlobalId, getLocalId, getShape } from "../../id";
+import { getGlobalId, getLocalId, getPlacedId, getShape, isPlaced } from "../../id";
 import { setCenterPosition } from "../../position";
 import { accessSystem } from "../access";
 import { accessState } from "../access/state";
@@ -53,13 +53,6 @@ function getDefaultTimedEffect(): InitiativeEffect {
     return { name, turns: "10", highlightsActor: false, updateTiming: InitiativeEffectUpdateTiming.TurnEnd };
 }
 
-// Actors only get a localId while their shape is present, the UI relies on this to react to shapes being added or removed
-function getPresentLocalId(globalId: GlobalId): LocalId | undefined {
-    const localId = getLocalId(globalId, false);
-    if (localId === undefined || getShape(localId) === undefined) return undefined;
-    return localId;
-}
-
 function updateActorEffects(turnDelta: number, actor: InitiativeData, timing?: InitiativeEffectUpdateTiming): void {
     if (actor === undefined) return;
 
@@ -89,17 +82,23 @@ class InitiativeSystem implements ShapeSystem<CommonInitiativeData | undefined> 
         }
     }
 
-    importLate(id: LocalId, data: CommonInitiativeData | undefined, mode: SystemInformMode): void {
+    // Initiative entries only track shapes in the current location
+    place(id: LocalId): void {
         const globalId = getGlobalId(id);
         if (globalId === undefined) return;
-
-        if (mode === "load") {
-            for (const actor of [...$.locationData, ...$.newData]) {
-                if (actor.globalId === globalId) actor.localId = id;
-            }
-        } else if (mode === "create" && data !== undefined) {
-            this.restoreInitiative(id, globalId, data);
+        for (const actor of [...$.locationData, ...$.newData]) {
+            if (actor.globalId === globalId) actor.localId = id;
         }
+    }
+
+    unplace(id: LocalId): void {
+        this.drop(id);
+    }
+
+    importLate(id: LocalId, data: CommonInitiativeData | undefined, mode: SystemInformMode): void {
+        if (mode !== "create" || data === undefined || !isPlaced(id)) return;
+        const globalId = getGlobalId(id);
+        if (globalId !== undefined) this.restoreInitiative(id, globalId, data);
     }
 
     // Re-adds the entry of a shape that is re-created from its exported data (e.g. undoing a shape removal)
@@ -130,7 +129,8 @@ class InitiativeSystem implements ShapeSystem<CommonInitiativeData | undefined> 
         const initiativeData: InitiativeData[] = [];
         for (const d of data.data) {
             const { shape: globalId, ...shapeData } = d;
-            initiativeData.push({ ...shapeData, globalId, localId: getPresentLocalId(globalId) });
+            // Actors only get a localId while their shape is placed, the UI relies on this to react to shapes being added or removed
+            initiativeData.push({ ...shapeData, globalId, localId: getPlacedId(globalId) });
         }
         if ($.editLock !== undefined) $.newData = initiativeData;
         else $.locationData = initiativeData;
@@ -218,16 +218,14 @@ class InitiativeSystem implements ShapeSystem<CommonInitiativeData | undefined> 
 
         data.splice(index, 1);
         if (sync) sendInitiativeRemove(globalId);
+        if ($.editLock === globalId) this.unlock();
         // Remove highlight
-        const localId = getLocalId(globalId);
-        if (localId === undefined) return;
-        const shape = getShape(localId);
-        if (shape === undefined) return;
-        if (shape.showHighlight) {
+        const localId = getLocalId(globalId, false);
+        const shape = localId === undefined ? undefined : getShape(localId);
+        if (shape?.showHighlight === true) {
             shape.showHighlight = false;
             shape.layer?.invalidate(true);
         }
-        if ($.editLock === globalId) this.unlock();
     }
 
     clearEntries(sync: boolean): void {

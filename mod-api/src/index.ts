@@ -37,9 +37,49 @@ export interface Sync {
   server: boolean;
 }
 
+/** @deprecated Use `shapes.getCharacter`, or a `ShapeHandle` to keep a shape around. */
 export interface ModShape {
   id: LocalId;
   character: CharacterId | undefined;
+}
+
+// - placed: the shape is on the map in the current location
+// - unplaced: the shape is loaded without being on the map, e.g. because it's in another location
+// - invalid: the shape is deleted or no longer accessible, or the handle is released, `id` should no longer be used
+export type ShapeHandleState = "placed" | "unplaced" | "invalid";
+
+// A lease on a shape, regardless of the location it's in.
+// Shapes outside the current location are loaded without being placed on the map,
+// their data is available through the systems (by `id`) and kept in sync with changes by other users.
+export interface ShapeHandle {
+  // Stays the same until the handle is invalid, also when the shape enters or leaves the current location
+  readonly id: LocalId;
+  readonly globalId: GlobalId;
+  readonly character: CharacterId | undefined;
+  // Not reactive, use `onStateChange` to follow changes
+  readonly state: ShapeHandleState;
+  // Called with the new state whenever it changes, invalid is always the last state (it's not reported for a release).
+  // Registering on an invalidated handle calls the callback right away. Returns a function that removes the callback.
+  onStateChange(callback: (state: ShapeHandleState) => void): () => void;
+  // Releasing more than once (or after invalidation) has no effect.
+  // Handles are released when the mod is unloaded.
+  // The shape stays loaded for a while after the last release, so loading it again soon after is instant;
+  // keep the handle instead if the shape is used again often (e.g. the player's own character).
+  release(): void;
+}
+
+// A LocalId received in a callback (context menus, tab filters, events, ...) is only valid for that call,
+// to keep a shape around, store its GlobalId or hold a ShapeHandle.
+export interface ShapesApi {
+  getGlobalId(id: LocalId): GlobalId | undefined;
+  getCharacter(id: LocalId): CharacterId | undefined;
+  isPlaced(id: LocalId): boolean;
+  // Resolves to undefined if the shape doesn't exist or the user can't edit it (the DM can load any shape)
+  load(shape: GlobalId): Promise<ShapeHandle | undefined>;
+  // Reactive version of `load`, to be called in a component setup or another effect scope.
+  // Follows changes of `shape` and releases the handle when the scope is disposed.
+  // The value is undefined while loading, when there's no shape and when the handle becomes invalid.
+  use(shape: MaybeRefOrGetter<GlobalId | null | undefined>): Readonly<Ref<ShapeHandle | undefined>>;
 }
 
 // A custom data element as stored by the host, the id is needed to update or remove it
@@ -174,6 +214,12 @@ export type Section<Depth extends number = 3> = Depth extends 0
       | BaseSection
       | Section<MinusOne<Depth>>[]
       | { title: string; subitems: Section<MinusOne<Depth>>[] };
+
+export interface CharacterMenuTarget {
+  id: CharacterId;
+  // The character's shape can be in another location (or not on any map), use `shapes.load` or `shapes.use` to access it
+  shape: GlobalId;
+}
 
 export interface ShapeTab {
   id: string;
@@ -447,6 +493,10 @@ export interface GameApi {
         filter?: MaybeRef<(shape: LocalId, hasEditAccess: boolean) => boolean>,
       ) => () => void;
     };
+    characters: {
+      // Entries in the context menu of a character in the characters list
+      registerContextMenuEntry: (cb: MaybeRef<(character: CharacterMenuTarget) => Section[]>) => () => void;
+    };
     modals: ModModals;
   };
 
@@ -460,8 +510,11 @@ export interface GameApi {
     Modal: ModalComponent;
   };
 
+  /** @deprecated Use `shapes.getCharacter`, or `shapes.load` / `shapes.use` to keep a shape around. */
   getShape: (shape: LocalId) => ModShape | undefined;
+  /** @deprecated Use `shapes.getGlobalId`. */
   getGlobalId: (id: LocalId) => GlobalId | undefined;
+  shapes: ShapesApi;
 
   eventBus: ModEventBus;
   hooks: ModHooks;

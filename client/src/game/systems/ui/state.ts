@@ -7,7 +7,7 @@ import type { FloorId } from "../../models/floor";
 import { ClientSettingCategory } from "../../ui/settings/client/categories";
 import { ShapeSettingCategory } from "../../ui/settings/shape/categories";
 
-import type { PanelTab } from "./types";
+import type { CharacterMenuTarget, PanelTab } from "./types";
 
 interface UiState {
     showUi: boolean;
@@ -34,6 +34,7 @@ interface UiState {
         filter?: MaybeRef<(shape: LocalId, hasEditAccess: boolean) => boolean>;
     }>[];
     shapeContextMenuEntries: Raw<MaybeRef<(shape: LocalId) => Section[]>>[];
+    characterContextMenuEntries: Raw<MaybeRef<(character: CharacterMenuTarget) => Section[]>>[];
 }
 
 const state = buildState<UiState>({
@@ -58,6 +59,7 @@ const state = buildState<UiState>({
     // MODS
     characterTabs: [],
     shapeContextMenuEntries: [],
+    characterContextMenuEntries: [],
 });
 
 export const uiState = {

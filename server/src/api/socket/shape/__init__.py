@@ -50,6 +50,12 @@ from .. import initiative
 from ..character import send_character_update
 from ..constants import GAME_NS
 from ..groups import remove_group_if_empty
+from ..shape_subscriptions import (
+    can_get_shape,
+    get_shape_rooms,
+    send_shape_refresh_outside_location,
+    send_unavailable_to_subscribers,
+)
 from . import access, custom_data, options, variants  # noqa: F401
 
 
@@ -62,9 +68,36 @@ async def get_shape(sid: str, shape_id: str):
     """
     pr: PlayerRoom = game_state.get(sid)
 
-    shape = Shape.get_by_id(shape_id)
+    shape = Shape.get_or_none(Shape.uuid == shape_id)
+    if shape is None or not can_get_shape(shape, pr):
+        logger.warning(f"{pr.player.name} attempted to get a shape they have no access to")
+        return None
 
     return {"shape": transform_shape(shape, pr)}
+
+
+@sio.on("Shape.Subscribe", namespace=GAME_NS)
+@auth.login_required(app, sio, "game")
+async def subscribe_shape(sid: str, shape_id: str) -> bool:
+    """
+    Receive the updates of a shape regardless of the active location.
+    Used by clients that load a shape outside of their active location.
+    """
+    pr: PlayerRoom = game_state.get(sid)
+
+    shape = Shape.get_or_none(Shape.uuid == shape_id)
+    if shape is None or not can_get_shape(shape, pr):
+        logger.warning(f"{pr.player.name} attempted to subscribe to a shape they have no access to")
+        return False
+
+    game_state.subscribe(sid, shape.uuid)
+    return True
+
+
+@sio.on("Shape.Unsubscribe", namespace=GAME_NS)
+@auth.login_required(app, sio, "game")
+async def unsubscribe_shape(sid: str, shape_id: str) -> None:
+    game_state.unsubscribe(sid, shape_id)
 
 
 @sio.on("Shape.Add", namespace=GAME_NS)
@@ -143,6 +176,7 @@ async def update_shape_positions(sid: str, raw_data: Any):
         logger.warning(f"User {pr.player.name} sent an invalid shape position update: {e.errors()}")
         return
 
+    rooms = {pr.active_location.get_path()}
     if not data.temporary:
         shapes: list[tuple[Shape, ShapePositionUpdate]] = []
 
@@ -169,10 +203,12 @@ async def update_shape_positions(sid: str, raw_data: Any):
                     type_instance = db_shape.subtype
                     type_instance.set_location(points[1:])
 
+        rooms = {room for db_shape, _ in shapes for room in get_shape_rooms(db_shape)}
+
     await _send_game(
         "Shapes.Position.Update",
         data.shapes,
-        room=pr.active_location.get_path(),
+        room=list(rooms),
         skip_sid=sid,
     )
 
@@ -245,6 +281,7 @@ async def remove_shapes(sid: str, raw_data: Any):
                 await _send_game("Group.Remove", group_id, room=sid)
 
         await send_remove_shapes([sh.uuid for sh in shapes], room=pr.active_location.get_path(), skip_sid=sid)
+        await send_unavailable_to_subscribers()
 
 
 @sio.on("Shapes.Floor.Change", namespace=GAME_NS)
@@ -447,6 +484,7 @@ async def move_shapes(sid: str, raw_data: Any):
         shape.save()
         if character := shape.character:
             await send_character_update(pr, character)
+        await send_shape_refresh_outside_location(shape)
 
     for psid, tpr in game_state.get_t(active_location=location):
         await _send_game(
@@ -470,15 +508,17 @@ async def set_circular_token_value(sid: str, raw_data: Any):
 
     pr: PlayerRoom = game_state.get(sid)
 
+    rooms = [pr.active_location.get_path()]
     if not data.temporary:
         shape: CircularToken = CircularToken.get_by_id(data.uuid)
         shape.text = data.text
         shape.save()
+        rooms = get_shape_rooms(shape.shape)
 
     await _send_game(
         "Shape.CircularToken.Value.Set",
         data,
-        room=pr.active_location.get_path(),
+        room=rooms,
         skip_sid=sid,
     )
 
@@ -490,12 +530,14 @@ async def set_text_value(sid: str, raw_data: Any):
 
     pr: PlayerRoom = game_state.get(sid)
 
+    rooms = [pr.active_location.get_path()]
     if not data.temporary:
         shape: Text = Text.get_by_id(data.uuid)
         shape.text = data.text
         shape.save()
+        rooms = get_shape_rooms(shape.shape)
 
-    await _send_game("Shape.Text.Value.Set", data, room=pr.active_location.get_path(), skip_sid=sid)
+    await _send_game("Shape.Text.Value.Set", data, room=rooms, skip_sid=sid)
 
 
 def _get_resizable_shape(pr: PlayerRoom, uuid: str) -> Shape | None:
@@ -534,7 +576,8 @@ async def update_rect_size(sid: str, raw_data: Any):
         subshape.height = data.h
         subshape.save()
 
-    await _send_game("Shape.Rect.Size.Update", data, room=pr.active_location.get_path(), skip_sid=sid)
+    rooms = [pr.active_location.get_path()] if shape is None else get_shape_rooms(shape)
+    await _send_game("Shape.Rect.Size.Update", data, room=rooms, skip_sid=sid)
 
     if shape is not None and (character := shape.character):
         await send_character_update(pr, character)
@@ -547,6 +590,7 @@ async def update_circle_size(sid: str, raw_data: Any):
 
     pr: PlayerRoom = game_state.get(sid)
 
+    shape = None
     if not data.temporary:
         shape = _get_resizable_shape(pr, data.uuid)
         if shape is None:
@@ -558,10 +602,11 @@ async def update_circle_size(sid: str, raw_data: Any):
         subshape.radius = data.r
         subshape.save()
 
+    rooms = [pr.active_location.get_path()] if shape is None else get_shape_rooms(shape)
     await _send_game(
         "Shape.Circle.Size.Update",
         data,
-        room=pr.active_location.get_path(),
+        room=rooms,
         skip_sid=sid,
     )
 
@@ -573,6 +618,7 @@ async def update_text_size(sid: str, raw_data: Any):
 
     pr: PlayerRoom = game_state.get(sid)
 
+    shape = None
     if not data.temporary:
         shape = _get_resizable_shape(pr, data.uuid)
         if shape is None:
@@ -584,7 +630,8 @@ async def update_text_size(sid: str, raw_data: Any):
         subshape.font_size = data.font_size
         subshape.save()
 
-    await _send_game("Shape.Text.Size.Update", data, room=pr.active_location.get_path(), skip_sid=sid)
+    rooms = [pr.active_location.get_path()] if shape is None else get_shape_rooms(shape)
+    await _send_game("Shape.Text.Size.Update", data, room=rooms, skip_sid=sid)
 
 
 @sio.on("Shape.Asset.Image.Set", namespace=GAME_NS)
@@ -605,7 +652,7 @@ async def change_asset_image(sid: str, raw_data: Any):
     asset_rect.asset_id = data.assetId
     asset_rect.save()
 
-    await _send_game("Shape.Asset.Image.Set", data, room=pr.active_location.get_path(), skip_sid=sid)
+    await _send_game("Shape.Asset.Image.Set", data, room=get_shape_rooms(asset_rect.shape), skip_sid=sid)
 
     if character := asset_rect.shape.character:
         await send_character_update(pr, character)

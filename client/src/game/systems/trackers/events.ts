@@ -7,7 +7,7 @@ import type {
 } from "../../../apiTypes";
 import { UI_SYNC } from "../../../core/models/types";
 import { socket } from "../../api/socket";
-import { getLocalId } from "../../id";
+import { getLocalId, knownId } from "../../id";
 
 import { partialTrackerFromServer, trackersFromServer } from "./conversion";
 
@@ -32,14 +32,14 @@ socket.on("Shape.Options.Tracker.Update", (data: ApiOptionalTracker): void => {
 });
 
 socket.on("Shape.Options.Tracker.Move", (data: TrackerMove): void => {
-    const shape = getLocalId(data.shape);
-    const newShape = getLocalId(data.new_shape);
-    if (shape === undefined || newShape === undefined) return;
-    const tracker = trackerSystem.get(shape, data.tracker);
-    if (tracker === undefined) return;
+    // Either shape can be unknown, the server sends the tracker as a new one if only the new shape is known
+    const shape = getLocalId(data.shape, false);
+    const newShape = getLocalId(data.new_shape, false);
+    const tracker = shape === undefined ? undefined : trackerSystem.get(shape, data.tracker);
+    if (shape === undefined || tracker === undefined) return;
 
     trackerSystem.remove(shape, data.tracker, UI_SYNC);
-    trackerSystem.add(newShape, tracker, UI_SYNC);
+    if (newShape !== undefined && knownId(newShape)) trackerSystem.add(newShape, tracker, UI_SYNC);
 });
 
 socket.on("Shape.Options.Tracker.SwapOrdering", (data: TrackerSwapOrdering): void => {

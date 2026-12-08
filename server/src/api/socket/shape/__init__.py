@@ -51,6 +51,7 @@ from ..character import send_character_update
 from ..constants import GAME_NS
 from ..groups import remove_group_if_empty
 from . import access, custom_data, options, variants  # noqa: F401
+from .utils import get_shape_rooms
 
 
 @sio.on("Shape.Get", namespace=GAME_NS)
@@ -177,6 +178,7 @@ async def update_shape_positions(sid: str, raw_data: Any):
         logger.warning(f"User {pr.player.name} sent an invalid shape position update: {e.errors()}")
         return
 
+    rooms = {pr.active_location.get_path()}
     if not data.temporary:
         shapes: list[tuple[Shape, ShapePositionUpdate]] = []
 
@@ -203,10 +205,12 @@ async def update_shape_positions(sid: str, raw_data: Any):
                     type_instance = db_shape.subtype
                     type_instance.set_location(points[1:])
 
+        rooms = {room for db_shape, _ in shapes for room in get_shape_rooms(db_shape)}
+
     await _send_game(
         "Shapes.Position.Update",
         data.shapes,
-        room=pr.active_location.get_path(),
+        room=list(rooms),
         skip_sid=sid,
     )
 
@@ -504,15 +508,17 @@ async def set_circular_token_value(sid: str, raw_data: Any):
 
     pr: PlayerRoom = game_state.get(sid)
 
+    rooms = [pr.active_location.get_path()]
     if not data.temporary:
         shape: CircularToken = CircularToken.get_by_id(data.uuid)
         shape.text = data.text
         shape.save()
+        rooms = get_shape_rooms(shape.shape)
 
     await _send_game(
         "Shape.CircularToken.Value.Set",
         data,
-        room=pr.active_location.get_path(),
+        room=rooms,
         skip_sid=sid,
     )
 
@@ -524,12 +530,14 @@ async def set_text_value(sid: str, raw_data: Any):
 
     pr: PlayerRoom = game_state.get(sid)
 
+    rooms = [pr.active_location.get_path()]
     if not data.temporary:
         shape: Text = Text.get_by_id(data.uuid)
         shape.text = data.text
         shape.save()
+        rooms = get_shape_rooms(shape.shape)
 
-    await _send_game("Shape.Text.Value.Set", data, room=pr.active_location.get_path(), skip_sid=sid)
+    await _send_game("Shape.Text.Value.Set", data, room=rooms, skip_sid=sid)
 
 
 def _get_resizable_shape(pr: PlayerRoom, uuid: str) -> Shape | None:
@@ -568,7 +576,8 @@ async def update_rect_size(sid: str, raw_data: Any):
         subshape.height = data.h
         subshape.save()
 
-    await _send_game("Shape.Rect.Size.Update", data, room=pr.active_location.get_path(), skip_sid=sid)
+    rooms = [pr.active_location.get_path()] if shape is None else get_shape_rooms(shape)
+    await _send_game("Shape.Rect.Size.Update", data, room=rooms, skip_sid=sid)
 
     if shape is not None and (character := shape.character):
         await send_character_update(pr, character)
@@ -581,6 +590,7 @@ async def update_circle_size(sid: str, raw_data: Any):
 
     pr: PlayerRoom = game_state.get(sid)
 
+    shape = None
     if not data.temporary:
         shape = _get_resizable_shape(pr, data.uuid)
         if shape is None:
@@ -592,10 +602,11 @@ async def update_circle_size(sid: str, raw_data: Any):
         subshape.radius = data.r
         subshape.save()
 
+    rooms = [pr.active_location.get_path()] if shape is None else get_shape_rooms(shape)
     await _send_game(
         "Shape.Circle.Size.Update",
         data,
-        room=pr.active_location.get_path(),
+        room=rooms,
         skip_sid=sid,
     )
 
@@ -607,6 +618,7 @@ async def update_text_size(sid: str, raw_data: Any):
 
     pr: PlayerRoom = game_state.get(sid)
 
+    shape = None
     if not data.temporary:
         shape = _get_resizable_shape(pr, data.uuid)
         if shape is None:
@@ -618,7 +630,8 @@ async def update_text_size(sid: str, raw_data: Any):
         subshape.font_size = data.font_size
         subshape.save()
 
-    await _send_game("Shape.Text.Size.Update", data, room=pr.active_location.get_path(), skip_sid=sid)
+    rooms = [pr.active_location.get_path()] if shape is None else get_shape_rooms(shape)
+    await _send_game("Shape.Text.Size.Update", data, room=rooms, skip_sid=sid)
 
 
 @sio.on("Shape.Asset.Image.Set", namespace=GAME_NS)
@@ -639,7 +652,7 @@ async def change_asset_image(sid: str, raw_data: Any):
     asset_rect.asset_id = data.assetId
     asset_rect.save()
 
-    await _send_game("Shape.Asset.Image.Set", data, room=pr.active_location.get_path(), skip_sid=sid)
+    await _send_game("Shape.Asset.Image.Set", data, room=get_shape_rooms(asset_rect.shape), skip_sid=sid)
 
     if character := asset_rect.shape.character:
         await send_character_update(pr, character)

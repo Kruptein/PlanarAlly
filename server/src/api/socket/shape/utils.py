@@ -6,10 +6,14 @@ from ....db.db import db
 from ....db.models.player_room import PlayerRoom
 from ....db.models.shape import Shape
 from ....db.models.tracker import Tracker
+from ....db.models.user import User
 from ....db.utils import reduce_data_to_model
 from ....logs import logger
 from ....models.access import has_ownership
 from ....state.game import game_state
+from ....transform.to_api.shape import transform_shape
+from ...helpers import _send_game
+from ...models.shape import ApiShapeWithLayer
 from ...models.tracker import ApiTracker
 
 
@@ -49,8 +53,23 @@ def get_shape_sids(shape: Shape, skip_sid: str | None = None) -> Generator[str]:
             yield sid
 
 
-def get_owner_sids(pr: PlayerRoom, shape: Shape, skip_sid=None) -> Generator[str]:
-    for psid in game_state.get_sids(active_location=pr.active_location, skip_sid=skip_sid):
+async def send_shape_refresh(shape: Shape, *, player: User | None = None, skip_sid: str | None = None) -> None:
+    """Send clients their new view of the shape (e.g. after access changes), optionally limited to one player."""
+    layer = shape.layer
+    for psid in list(get_shape_sids(shape, skip_sid=skip_sid)):
+        tpr = game_state.get(psid)
+        if player is not None and tpr.player != player:
+            continue
+        if layer is not None and tpr.active_location == layer.floor.location:
+            data = ApiShapeWithLayer(shape=transform_shape(shape, tpr), floor=layer.floor.name, layer=layer.name)
+            await _send_game("Shape.Set", data, room=psid)
+        else:
+            # Subscribers outside the shape's location have it loaded without being placed
+            await _send_game("Shape.Refresh", transform_shape(shape, tpr), room=psid)
+
+
+def get_owner_sids(shape: Shape, skip_sid=None) -> Generator[str]:
+    for psid in get_shape_sids(shape, skip_sid=skip_sid):
         if has_ownership(shape, game_state.get(psid), edit=True):
             yield psid
 

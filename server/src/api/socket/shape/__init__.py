@@ -50,7 +50,12 @@ from .. import initiative
 from ..character import send_character_update
 from ..constants import GAME_NS
 from ..groups import remove_group_if_empty
-from ..shape_subscriptions import can_get_shape, get_shape_rooms, send_unavailable_to_subscribers
+from ..shape_subscriptions import (
+    can_get_shape,
+    get_shape_rooms,
+    send_shape_refresh_outside_location,
+    send_unavailable_to_subscribers,
+)
 from . import access, custom_data, options, variants  # noqa: F401
 
 
@@ -479,6 +484,7 @@ async def move_shapes(sid: str, raw_data: Any):
         shape.save()
         if character := shape.character:
             await send_character_update(pr, character)
+        await send_shape_refresh_outside_location(shape)
 
     for psid, tpr in game_state.get_t(active_location=location):
         await _send_game(

@@ -53,6 +53,17 @@ async def send_shape_refresh(shape: Shape, *, player: User | None = None, skip_s
             await _send_game("Shape.Refresh", transform_shape(shape, tpr), room=psid)
 
 
+async def send_shape_refresh_outside_location(shape: Shape) -> None:
+    """Send the shape to its subscribers outside its location, e.g. after it moved to another location."""
+    location = shape.layer.floor.location if shape.layer is not None else None
+    for psid in list(game_state.get_subscribers(shape.uuid)):
+        if not game_state.has_sid(psid):
+            continue
+        tpr = game_state.get(psid)
+        if tpr.active_location != location:
+            await _send_game("Shape.Refresh", transform_shape(shape, tpr), room=psid)
+
+
 async def send_unavailable_to_subscribers(shape: Shape | None = None) -> None:
     """
     Unsubscribe clients from shapes they can no longer get and let them know.

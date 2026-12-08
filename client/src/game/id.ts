@@ -6,6 +6,8 @@ import type { IShape } from "./interfaces/shape";
 
 // Array of GlobalId indexed by localId
 let uuids: GlobalId[] = [];
+// The reverse of uuids. A GlobalId with a LocalId but without a shape instance (see idMap) is reserved.
+const localIds = new Map<GlobalId, LocalId>();
 
 const idMap = new Map<LocalId, IShape>();
 // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access
@@ -16,7 +18,6 @@ const idMap = new Map<LocalId, IShape>();
 // this can go wrong, preventing 0 from being obtainable solves a lot of future headaches.
 let lastId = 0;
 let freeIds: LocalId[] = [];
-const reservedIds = new Map<GlobalId, LocalId>();
 // Number of holders that need a shape to stay loaded, even when it's not placed (see shapes/loaded.ts)
 const leases = new Map<LocalId, number>();
 
@@ -25,8 +26,8 @@ export function clearIds(keep: ReadonlyMap<LocalId, GlobalId> = new Map()): void
     uuids = [];
     // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access
     (window as any).uuids = uuids;
+    localIds.clear();
     idMap.clear();
-    reservedIds.clear();
     lastId = Math.max(0, ...keep.keys());
     freeIds = [];
     for (let local = 1; local < lastId; local++) {
@@ -34,7 +35,7 @@ export function clearIds(keep: ReadonlyMap<LocalId, GlobalId> = new Map()): void
     }
     for (const [local, uuid] of keep) {
         uuids[local] = uuid;
-        reservedIds.set(uuid, local);
+        localIds.set(uuid, local);
     }
     for (const local of leases.keys()) {
         if (!keep.has(local)) leases.delete(local);
@@ -50,12 +51,12 @@ function generateId(): LocalId {
 export function reserveLocalId(uuid: GlobalId): LocalId {
     // double check if there is no local id already attached
     // can happen if multiple regions reserve for the same global id
-    const localId = getLocalId(uuid, false);
+    const localId = localIds.get(uuid);
     if (localId !== undefined) return localId;
 
     const local = generateId();
     uuids[local] = uuid;
-    reservedIds.set(uuid, local);
+    localIds.set(uuid, local);
     return local;
 }
 
@@ -64,13 +65,21 @@ export function knownId(local: LocalId): boolean {
 }
 
 export function generateLocalId(shape: IShape, global?: GlobalId): LocalId {
-    let local: LocalId;
-    if (global && reservedIds.has(global)) {
-        local = reservedIds.get(global)!;
-        reservedIds.delete(global);
+    const existing = global === undefined ? undefined : localIds.get(global);
+    // A reserved id is taken over by the new instance
+    if (existing !== undefined && !idMap.has(existing)) {
+        idMap.set(existing, shape);
+        return existing;
+    }
+
+    const local = generateId();
+    const uuid = global ?? uuidv4();
+    uuids[local] = uuid;
+    if (existing === undefined) {
+        localIds.set(uuid, local);
     } else {
-        local = generateId();
-        uuids[local] = global ?? uuidv4();
+        // Lookups by GlobalId keep resolving to the existing instance
+        console.error("A second shape instance was created for", uuid);
     }
     idMap.set(local, shape);
     return local;
@@ -79,8 +88,8 @@ export function generateLocalId(shape: IShape, global?: GlobalId): LocalId {
 export function dropId(id: LocalId): void {
     dropFromSystems(id);
 
-    const gId = getGlobalId(id);
-    if (gId) reservedIds.delete(gId);
+    const gId = uuids[id];
+    if (gId !== undefined && localIds.get(gId) === id) localIds.delete(gId);
     leases.delete(id);
     // we're leaving gaps very deliberately
     // oxlint-disable-next-line typescript/no-array-delete
@@ -94,8 +103,6 @@ export function dropId(id: LocalId): void {
 export function unloadToReservation(id: LocalId): void {
     dropFromSystems(id);
     idMap.delete(id);
-    const gId = uuids[id];
-    if (gId !== undefined) reservedIds.set(gId, id);
 }
 
 export function addLease(id: LocalId): void {
@@ -135,10 +142,9 @@ export function getGlobalId(local: LocalId): GlobalId | undefined {
 (window as any).getGlobalId = getGlobalId;
 
 export function getLocalId(global: GlobalId, _warn = true): LocalId | undefined {
-    for (const [i, value] of uuids.entries()) {
-        if (value === global) return i as LocalId;
-    }
-    if (_warn) console.warn("No local ID found for global id; This is likely a bug.");
+    const local = localIds.get(global);
+    if (local === undefined && _warn) console.warn("No local ID found for global id; This is likely a bug.");
+    return local;
 }
 
 // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access

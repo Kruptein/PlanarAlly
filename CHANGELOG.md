@@ -55,6 +55,7 @@ tech changes will usually be stripped from release notes for the public
 -   [tech] Shape systems get a `place` hook when a shape is added to a layer; owned tokens only include placed shapes
 -   [tech] Shapes outside the current location can be loaded (without being placed) through leases, which keep their LocalId when they enter or leave the location
 -   [tech] Shape updates are sent to the shape's own location instead of the editor's, and to clients holding a lease on the shape; leases are invalidated when the shape is deleted or no longer accessible
+-   [tech] Looking up a shape's LocalId by its GlobalId no longer scans all known ids, which sped up handling server updates on big maps
 
 ### Removed
 

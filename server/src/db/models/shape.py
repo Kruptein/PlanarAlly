@@ -113,9 +113,13 @@ class Shape(BaseDbModel):
 
     @center.setter
     def center(self, center: PositionTuple):
-        x_off, y_off = self.subtype.get_center_offset()
-        self.x = center.x - x_off
-        self.y = center.y - y_off
+        subtype = self.subtype
+        x_off, y_off = subtype.get_center_offset()
+        x = center.x - x_off
+        y = center.y - y_off
+        subtype.translate(x - self.x, y - self.y)
+        self.x = x
+        self.y = y
 
     @property
     def character(self) -> "Character | None":

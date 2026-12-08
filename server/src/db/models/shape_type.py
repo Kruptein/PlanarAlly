@@ -33,6 +33,9 @@ class ShapeType(BaseDbModel):
     def set_location(self, points: list[tuple[float, float]]) -> None:
         logger.error("Attempt to set location on shape without location info")
 
+    def translate(self, dx: float, dy: float) -> None:
+        """Moves the points that are stored in absolute coordinates along with the shape."""
+
     def make_copy(self, new_shape: Shape):
         table = type(self)
         _dict = model_to_dict(self, exclude=[table.shape])

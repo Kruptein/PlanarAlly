@@ -77,6 +77,30 @@ def _can_get_shape(shape: Shape, pr: PlayerRoom) -> bool:
     return shape.room == pr.room and (pr.role == Role.DM or has_ownership(shape, pr, edit=True))
 
 
+@sio.on("Shape.Subscribe", namespace=GAME_NS)
+@auth.login_required(app, sio, "game")
+async def subscribe_shape(sid: str, shape_id: str) -> bool:
+    """
+    Receive the updates of a shape regardless of the active location.
+    Used by clients that load a shape outside of their active location.
+    """
+    pr: PlayerRoom = game_state.get(sid)
+
+    shape = Shape.get_or_none(Shape.uuid == shape_id)
+    if shape is None or not _can_get_shape(shape, pr):
+        logger.warning(f"{pr.player.name} attempted to subscribe to a shape they have no access to")
+        return False
+
+    game_state.subscribe(sid, shape.uuid)
+    return True
+
+
+@sio.on("Shape.Unsubscribe", namespace=GAME_NS)
+@auth.login_required(app, sio, "game")
+async def unsubscribe_shape(sid: str, shape_id: str) -> None:
+    game_state.unsubscribe(sid, shape_id)
+
+
 @sio.on("Shape.Add", namespace=GAME_NS)
 @auth.login_required(app, sio, "game")
 async def add_shape(sid: str, raw_data: Any):

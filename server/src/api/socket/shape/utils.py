@@ -29,6 +29,26 @@ def get_shape_or_none(pr: PlayerRoom, shape_id: str, action: str) -> Shape | Non
     return shape
 
 
+def get_shape_rooms(shape: Shape) -> list[str]:
+    """The rooms that should receive updates of the shape: its location and the clients subscribed to it."""
+    rooms = list(game_state.get_subscribers(shape.uuid))
+    if shape.layer is not None:
+        rooms.append(shape.layer.floor.location.get_path())
+    return rooms
+
+
+def get_shape_sids(shape: Shape, skip_sid: str | None = None) -> Generator[str]:
+    """The clients that should receive updates of the shape, for updates that differ per client."""
+    seen: set[str] = set()
+    if shape.layer is not None:
+        for sid in game_state.get_sids(active_location=shape.layer.floor.location, skip_sid=skip_sid):
+            seen.add(sid)
+            yield sid
+    for sid in list(game_state.get_subscribers(shape.uuid)):
+        if sid != skip_sid and sid not in seen and game_state.has_sid(sid):
+            yield sid
+
+
 def get_owner_sids(pr: PlayerRoom, shape: Shape, skip_sid=None) -> Generator[str]:
     for psid in game_state.get_sids(active_location=pr.active_location, skip_sid=skip_sid):
         if has_ownership(shape, game_state.get(psid), edit=True):

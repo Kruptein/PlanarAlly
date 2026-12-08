@@ -4,8 +4,8 @@ import type { ApiCoreShape } from "../../../apiTypes";
 import type { LocalId } from "../../../core/id";
 import { filter, guard } from "../../../core/iter";
 import type { Sync } from "../../../core/models/types";
-import { registerSystem } from "../../../core/systems";
-import type { ShapeSystem, SystemInformMode } from "../../../core/systems/models";
+import { clearExcept, registerSystem } from "../../../core/systems";
+import type { ShapeSystem, SystemClearReason, SystemInformMode } from "../../../core/systems/models";
 import { coreStore } from "../../../store/core";
 import { getGlobalId, getShape, isPlaced } from "../../id";
 import { floorSystem } from "../floors";
@@ -24,13 +24,14 @@ const { mutableReactive: $, activeTokens, mutable, raw } = accessState;
 class AccessSystem implements ShapeSystem<AccessMap | undefined> {
     // CORE
 
-    clear(): void {
+    // Kept shapes are not placed, so they're not owned tokens
+    clear(_reason: SystemClearReason, kept: ReadonlySet<LocalId>): void {
         this.dropState();
         for (const al of ACCESS_LEVELS) {
             $.activeTokenFilters.delete(al);
             $.ownedTokens.get(al)?.clear();
         }
-        mutable.access.clear();
+        clearExcept(mutable.access, kept);
     }
 
     drop(id: LocalId): void {

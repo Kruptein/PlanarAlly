@@ -5,8 +5,8 @@ import type { ApiCoreShape } from "../../../apiTypes";
 import type { LocalId } from "../../../core/id";
 import { NO_SYNC, SERVER_SYNC } from "../../../core/models/types";
 import type { Sync } from "../../../core/models/types";
-import { registerSystem } from "../../../core/systems";
-import type { ShapeSystem, SystemInformMode } from "../../../core/systems/models";
+import { clearExcept, registerSystem } from "../../../core/systems";
+import type { ShapeSystem, SystemClearReason, SystemInformMode } from "../../../core/systems/models";
 import { getGlobalId, getShape } from "../../id";
 import { LayerName } from "../../models/floor";
 import { visionState } from "../../vision/state";
@@ -29,9 +29,9 @@ class AuraSystem implements ShapeSystem<Aura[]> {
 
     // CORE
 
-    clear(): void {
+    clear(_reason: SystemClearReason, kept: ReadonlySet<LocalId>): void {
         this.dropState();
-        this.data.clear();
+        clearExcept(this.data, kept);
     }
 
     drop(id: LocalId): void {

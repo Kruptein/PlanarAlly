@@ -18,7 +18,7 @@ export type SystemClearReason = "full-loading" | "partial-loading" | "leaving" |
 export type SystemInformMode = "load" | "duplicate" | "create";
 
 export interface System {
-    // The kept shapes are recreated with the same LocalId afterwards, they should be cleared as with `unload`
+    // The kept shapes stay loaded (without being placed), their data should be kept
     clear: (reason: SystemClearReason, kept: ReadonlySet<LocalId>) => void;
     drop?: (id: LocalId) => void;
     // The shape instance is dropped, but a new instance with the same LocalId is imported right after (see shapes/loaded.ts).

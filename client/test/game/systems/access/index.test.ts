@@ -62,7 +62,7 @@ function accessCheck(id: LocalId, access: AccessConfig, limiter: boolean = false
 
 describe("Access System", () => {
     beforeEach(() => {
-        accessSystem.clear();
+        accessSystem.clear("leaving", new Set());
         errorSpy.mockClear();
         emitSpy.mockClear();
         addOwnedTokenSpy.mockClear();

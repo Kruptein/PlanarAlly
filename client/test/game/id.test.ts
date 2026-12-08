@@ -93,15 +93,16 @@ describe("Shape ids", () => {
     it("should only keep the requested ids when clearing", () => {
         const kept = newGlobalId();
         const dropped = newGlobalId();
-        const keptLocal = generateLocalId(fakeShape(), kept);
+        const keptShape = fakeShape();
+        const keptLocal = generateLocalId(keptShape, kept);
         const droppedLocal = generateLocalId(fakeShape(), dropped);
 
-        clearIds(new Map([[keptLocal, kept]]));
+        clearIds(new Set([keptLocal]));
         expect(getLocalId(kept)).toBe(keptLocal);
-        expect(knownId(keptLocal)).toBe(false);
+        expect(getShape(keptLocal)).toBe(keptShape);
+        expect(knownId(droppedLocal)).toBe(false);
         expect(getLocalId(dropped, false)).toBeUndefined();
 
-        expect(generateLocalId(fakeShape(), kept)).toBe(keptLocal);
         // Ids that were not kept are free again
         expect(generateLocalId(fakeShape(), newGlobalId())).toBe(droppedLocal);
     });

@@ -54,17 +54,17 @@ describe("Custom data state of rebuilt shapes", () => {
         expect(customDataState.raw.leases.has(shape)).toBe(false);
     });
 
-    it("should only keep the loaded state of kept shapes on clear", () => {
+    it("should only keep the data of kept shapes on clear", () => {
         for (const id of [shape, other]) {
             customDataSystem.importLate(id, [element(1)], "load");
             customDataSystem.loadState(id, "sheet");
         }
 
         customDataSystem.clear("partial-loading", new Set([shape]));
-        customDataSystem.importLate(shape, [element(2)], "load");
-        customDataSystem.importLate(other, [element(2)], "load");
 
-        expect(customDataState.raw.data.get(shape)?.[0]?.value).toBe(2);
+        expect(customDataSystem.export(shape)[0]?.value).toBe(1);
+        expect(customDataState.raw.data.get(shape)?.[0]?.value).toBe(1);
+        expect(customDataSystem.export(other)).toEqual([]);
         expect(customDataState.raw.data.has(other)).toBe(false);
         expect(customDataState.raw.leases.has(other)).toBe(false);
     });

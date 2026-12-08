@@ -3,8 +3,8 @@ import type { DeepReadonly } from "vue";
 import type { ApiCoreShape, ApiNote } from "../../../apiTypes";
 import { Vector, addP, toGP } from "../../../core/geometry";
 import type { GlobalId, LocalId } from "../../../core/id";
-import { registerSystem } from "../../../core/systems";
-import type { ShapeSystem, SystemInformMode } from "../../../core/systems/models";
+import { clearExcept, registerSystem } from "../../../core/systems";
+import type { ShapeSystem, SystemClearReason, SystemInformMode } from "../../../core/systems/models";
 import { word2color } from "../../../core/utils";
 import { getGlobalId, getPlacedId, getShape, isPlaced } from "../../id";
 import type { IAsset } from "../../interfaces/shapes/asset";
@@ -43,8 +43,9 @@ class NoteSystem implements ShapeSystem<NoteId[]> {
 
     // CORE
 
-    clear(): void {
-        this.unplacedLinks.clear();
+    // Kept shapes are not placed, so they only have unplaced links
+    clear(_reason: SystemClearReason, kept: ReadonlySet<LocalId>): void {
+        clearExcept(this.unplacedLinks, kept);
         closeNoteManager();
         $.notes.clear();
         $.shapeNotes.clear();

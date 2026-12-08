@@ -46,6 +46,13 @@ export function unplaceInSystems(id: LocalId): void {
     }
 }
 
+// Removes all entries that are not kept, for systems that clear their shape data (see `System.clear`)
+export function clearExcept<K>(collection: Map<K, unknown> | Set<K>, kept: ReadonlySet<K>): void {
+    for (const key of collection.keys()) {
+        if (!kept.has(key)) collection.delete(key);
+    }
+}
+
 export function clearSystems(reason: SystemClearReason, kept: ReadonlySet<LocalId> = new Set()): void {
     for (const system of Object.values(SYSTEMS)) {
         system.clear(reason, kept);

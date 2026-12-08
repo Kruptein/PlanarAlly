@@ -3,7 +3,7 @@ import { eventBus } from "../../../core/eventBus";
 import { hooks } from "../../../core/hooks";
 import type { LocalId } from "../../../core/id";
 import { filter, map, some } from "../../../core/iter";
-import { registerSystem } from "../../../core/systems";
+import { clearExcept, registerSystem } from "../../../core/systems";
 import type { ShapeSystem, SystemClearReason, SystemInformMode } from "../../../core/systems/models";
 import type { DistributiveOmit } from "../../../core/types";
 import { getGlobalId, getLocalId } from "../../id";
@@ -34,11 +34,9 @@ class CustomDataSystem implements ShapeSystem<UiShapeCustomData[]> {
     // CORE
 
     clear(_reason: SystemClearReason, kept: ReadonlySet<LocalId>): void {
-        mutable.data.clear();
-        for (const id of $.leases.keys()) {
-            if (!kept.has(id)) $.leases.delete(id);
-        }
-        $.data.clear();
+        clearExcept(mutable.data, kept);
+        clearExcept($.leases, kept);
+        clearExcept($.data, kept);
     }
 
     drop(id: LocalId): void {

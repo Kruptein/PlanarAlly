@@ -2,7 +2,7 @@ import type { ApiCoreShape, ApiGroup } from "../../../apiTypes";
 import type { GlobalId, LocalId } from "../../../core/id";
 import { map } from "../../../core/iter";
 import { UI_SYNC } from "../../../core/models/types";
-import { registerSystem } from "../../../core/systems";
+import { clearExcept, registerSystem } from "../../../core/systems";
 import type { ShapeSystem, SystemClearReason, SystemInformMode } from "../../../core/systems/models";
 import { uuidv4 } from "../../../core/utils";
 import { getGlobalId, getShape } from "../../id";
@@ -25,14 +25,19 @@ const { mutableReactive: $, mutable, readonly } = groupState;
 class GroupSystem implements ShapeSystem<{ groupId: string | undefined; badge: number }> {
     // CORE
 
-    clear(reason: SystemClearReason): void {
+    clear(reason: SystemClearReason, kept: ReadonlySet<LocalId>): void {
         this.dropState();
         mutable.removedGroupCache.clear();
-        mutable.shapeData.clear();
+        clearExcept(mutable.shapeData, kept);
         if (reason !== "partial-loading") {
-            mutable.groups.clear();
+            // The groups of kept shapes are kept as well, as they're only loaded with a location
+            const keptGroups = new Set<string>();
+            for (const { groupId } of mutable.shapeData.values()) {
+                if (groupId !== undefined) keptGroups.add(groupId);
+            }
+            clearExcept(mutable.groups, keptGroups);
             for (const group of mutable.groupMembers.values()) {
-                group.clear();
+                clearExcept(group, kept);
             }
         }
     }

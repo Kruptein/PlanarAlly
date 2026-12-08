@@ -10,6 +10,7 @@ import {
     getGlobalId,
     getLeasedIds,
     getLocalId,
+    getShape,
     isLeased,
     isPlaced,
     knownId,
@@ -17,7 +18,7 @@ import {
 } from "../id";
 import type { IShape } from "../interfaces/shape";
 
-import { type CompactForm, fromSystemForm, instantiateCompactForm, loadFromServer } from "./transformations";
+import { type CompactForm, instantiateCompactForm, loadFromServer } from "./transformations";
 
 // Invalid once the shape is deleted or no longer accessible, or the lease is released, the id should no longer be used then
 export type LeaseState = "placed" | "unplaced" | "invalid";
@@ -222,18 +223,18 @@ export function unplaceShape(shape: IShape): void {
     unplaceInSystems(shape.id);
 }
 
-// Leased shapes survive clearing the game (e.g. a location change), by exporting them before and restoring them after
-export function exportLeasedShapes(): CompactForm[] {
-    return getLeasedIds()
-        .filter((id) => knownId(id))
-        .map((id) => fromSystemForm(id));
-}
-
-export function restoreLeasedShapes(shapes: CompactForm[]): void {
-    for (const compact of shapes) {
-        instantiateUnplaced(compact);
-        notifyPlacementChanged(compact.core.uuid);
+// Leased shapes survive clearing the game (e.g. a location change) as they are, the returned ids have to be kept.
+// The placed ones are taken off the map first, as the map is cleared.
+export function unplaceLeasedShapes(): ReadonlySet<LocalId> {
+    const kept = new Set(getLeasedIds().filter((id) => knownId(id)));
+    for (const id of kept) {
+        const shape = getShape(id)!;
+        if (!isPlaced(id)) continue;
+        // E.g. note icons, which are not kept
+        shape.removeDependentShapes({ dropShapeId: true });
+        unplaceShape(shape);
     }
+    return kept;
 }
 
 function notifyLeasedPlacementChanged(id: LocalId): void {

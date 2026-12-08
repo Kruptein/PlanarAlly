@@ -6,8 +6,8 @@ import { eventBus } from "../../../core/eventBus";
 import { hooks } from "../../../core/hooks";
 import type { LocalId } from "../../../core/id";
 import { SERVER_SYNC, type Sync } from "../../../core/models/types";
-import { registerSystem } from "../../../core/systems";
-import type { ShapeSystem, SystemInformMode } from "../../../core/systems/models";
+import { clearExcept, registerSystem } from "../../../core/systems";
+import type { ShapeSystem, SystemClearReason, SystemInformMode } from "../../../core/systems/models";
 import { uuidv4 } from "../../../core/utils";
 import { activeShapeStore } from "../../../store/activeShape";
 import { getGlobalId, getShape } from "../../id";
@@ -40,9 +40,9 @@ class TrackerSystem implements ShapeSystem<Tracker[]> {
 
     // CORE
 
-    clear(): void {
+    clear(_reason: SystemClearReason, kept: ReadonlySet<LocalId>): void {
         this.dropState();
-        this.data.clear();
+        clearExcept(this.data, kept);
     }
 
     drop(id: LocalId): void {

@@ -4,8 +4,8 @@ import { watch } from "vue";
 import type { ApiCoreShape } from "../../../apiTypes";
 import type { LocalId } from "../../../core/id";
 import type { Sync } from "../../../core/models/types";
-import { registerSystem } from "../../../core/systems";
-import type { ShapeSystem, SystemInformMode } from "../../../core/systems/models";
+import { clearExcept, registerSystem } from "../../../core/systems";
+import type { ShapeSystem, SystemClearReason, SystemInformMode } from "../../../core/systems/models";
 import {
     sendShapeSetBlocksMovement,
     sendShapeSetBlocksVision,
@@ -45,9 +45,9 @@ class PropertiesSystem implements ShapeSystem<Partial<ShapeProperties>> {
 
     // CORE
 
-    clear(): void {
-        $.data.clear();
-        mutable.data.clear();
+    clear(_reason: SystemClearReason, kept: ReadonlySet<LocalId>): void {
+        clearExcept($.data, kept);
+        clearExcept(mutable.data, kept);
     }
 
     drop(id: LocalId): void {

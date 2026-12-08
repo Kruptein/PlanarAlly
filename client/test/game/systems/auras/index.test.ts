@@ -36,7 +36,7 @@ function toAccessMap(access: { default: AccessConfig }): AccessMap {
 
 describe("Aura System", () => {
     beforeEach(() => {
-        auraSystem.clear();
+        auraSystem.clear("leaving", new Set());
         visionState.clear();
         addVisionSpy.mockClear();
         removeVisionSpy.mockClear();

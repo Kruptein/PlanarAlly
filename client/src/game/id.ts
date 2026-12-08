@@ -21,21 +21,27 @@ let freeIds: LocalId[] = [];
 // Number of holders that need a shape to stay loaded, even when it's not placed (see shapes/loaded.ts)
 const leases = new Map<LocalId, number>();
 
-// The kept ids stay reserved for their GlobalId, so that their shapes can be recreated with the same LocalId
-export function clearIds(keep: ReadonlyMap<LocalId, GlobalId> = new Map()): void {
+// The kept shapes stay loaded with their LocalId
+export function clearIds(keep: ReadonlySet<LocalId> = new Set()): void {
+    const kept = [...keep].flatMap((local) => {
+        const uuid = uuids[local];
+        const shape = idMap.get(local);
+        return uuid === undefined || shape === undefined ? [] : [{ local, uuid, shape }];
+    });
     uuids = [];
     // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access
     (window as any).uuids = uuids;
     localIds.clear();
     idMap.clear();
-    lastId = Math.max(0, ...keep.keys());
+    lastId = Math.max(0, ...kept.map(({ local }) => local));
     freeIds = [];
     for (let local = 1; local < lastId; local++) {
         if (!keep.has(local as LocalId)) freeIds.push(local as LocalId);
     }
-    for (const [local, uuid] of keep) {
+    for (const { local, uuid, shape } of kept) {
         uuids[local] = uuid;
         localIds.set(uuid, local);
+        idMap.set(local, shape);
     }
     for (const local of leases.keys()) {
         if (!keep.has(local)) leases.delete(local);

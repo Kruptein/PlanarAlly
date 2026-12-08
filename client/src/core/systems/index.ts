@@ -27,15 +27,22 @@ export function dropFromSystems(id: LocalId): void {
     }
 }
 
+export function unloadFromSystems(id: LocalId): void {
+    for (const system of Object.values(SYSTEMS)) {
+        if (system.unload) system.unload(id);
+        else system.drop?.(id);
+    }
+}
+
 export function placeInSystems(id: LocalId): void {
     for (const system of Object.values(SYSTEMS)) {
         system.place?.(id);
     }
 }
 
-export function clearSystems(reason: SystemClearReason): void {
+export function clearSystems(reason: SystemClearReason, kept: ReadonlySet<LocalId> = new Set()): void {
     for (const system of Object.values(SYSTEMS)) {
-        system.clear(reason);
+        system.clear(reason, kept);
     }
 }
 

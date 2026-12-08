@@ -18,8 +18,12 @@ export type SystemClearReason = "full-loading" | "partial-loading" | "leaving" |
 export type SystemInformMode = "load" | "duplicate" | "create";
 
 export interface System {
-    clear: (reason: SystemClearReason) => void;
+    // The kept shapes are recreated with the same LocalId afterwards, they should be cleared as with `unload`
+    clear: (reason: SystemClearReason, kept: ReadonlySet<LocalId>) => void;
     drop?: (id: LocalId) => void;
+    // The shape instance is dropped, but a new instance with the same LocalId is imported right after (see shapes/loaded.ts).
+    // Reactive state that is in use for the shape should be kept and filled again on import. Defaults to `drop`.
+    unload?: (id: LocalId) => void;
 
     // Called whenever the shape is added to a layer in the current location.
     // State that only makes sense for shapes on the map (e.g. owned tokens) should be registered here instead of on import,

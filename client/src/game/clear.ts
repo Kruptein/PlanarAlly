@@ -14,7 +14,7 @@ export function clearGame(reason: SystemClearReason): void {
     locationStore.setLocations([], false);
     const layers = document.getElementById("layers");
     if (layers) layers.innerHTML = "";
-    clearSystems(reason);
+    clearSystems(reason, new Set(leased.map((compact) => compact.id)));
     clearIds(new Map(leased.map((compact) => [compact.id, compact.core.uuid])));
     restoreLeasedShapes(leased);
 }

@@ -1,5 +1,5 @@
 import type { GlobalId, LocalId } from "../core/id";
-import { dropFromSystems } from "../core/systems";
+import { dropFromSystems, unloadFromSystems } from "../core/systems";
 import { uuidv4 } from "../core/utils";
 
 import type { IShape } from "./interfaces/shape";
@@ -101,7 +101,7 @@ export function dropId(id: LocalId): void {
 // Drops the shape instance and its system data, but keeps the LocalId reserved for its GlobalId,
 // so that a new instance of the same shape gets the same LocalId
 export function unloadToReservation(id: LocalId): void {
-    dropFromSystems(id);
+    unloadFromSystems(id);
     idMap.delete(id);
 }
 

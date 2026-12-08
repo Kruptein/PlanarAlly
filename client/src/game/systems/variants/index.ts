@@ -2,7 +2,7 @@ import type { ApiCoreShape, ApiVariant, ApiVariantWithoutId } from "../../../api
 import type { LocalId } from "../../../core/id";
 import { SERVER_SYNC } from "../../../core/models/types";
 import { registerSystem } from "../../../core/systems";
-import type { ShapeSystem, SystemInformMode } from "../../../core/systems/models";
+import type { ShapeSystem, SystemClearReason, SystemInformMode } from "../../../core/systems/models";
 import { sendShapeSizeUpdate } from "../../api/emits/shape/core";
 import { getGlobalId, getShape } from "../../id";
 import type { IAsset } from "../../interfaces/shapes/asset";
@@ -17,9 +17,11 @@ const { mutable, mutableReactive: $ } = variantsState;
 class VariantsSystem implements ShapeSystem<ApiVariant[]> {
     // CORE
 
-    clear(): void {
+    clear(_reason: SystemClearReason, kept: ReadonlySet<LocalId>): void {
         $.data.clear();
-        $.leases.clear();
+        for (const id of $.leases.keys()) {
+            if (!kept.has(id)) $.leases.delete(id);
+        }
         mutable.data.clear();
     }
 
@@ -29,10 +31,16 @@ class VariantsSystem implements ShapeSystem<ApiVariant[]> {
         $.data.delete(id);
     }
 
+    unload(id: LocalId): void {
+        mutable.data.delete(id);
+        $.data.delete(id);
+    }
+
     import(id: LocalId, data: ApiVariant[], _mode: SystemInformMode): void {
         if (data.length === 0) return;
 
         mutable.data.set(id, data);
+        if ($.leases.has(id)) $.data.set(id, data);
     }
 
     export(id: LocalId): ApiVariant[] {

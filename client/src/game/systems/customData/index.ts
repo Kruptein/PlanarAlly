@@ -4,7 +4,7 @@ import { hooks } from "../../../core/hooks";
 import type { LocalId } from "../../../core/id";
 import { filter, map, some } from "../../../core/iter";
 import { registerSystem } from "../../../core/systems";
-import type { ShapeSystem, SystemInformMode } from "../../../core/systems/models";
+import type { ShapeSystem, SystemClearReason, SystemInformMode } from "../../../core/systems/models";
 import type { DistributiveOmit } from "../../../core/types";
 import { getGlobalId, getLocalId } from "../../id";
 
@@ -33,9 +33,11 @@ const CLEAR_ALL = Symbol();
 class CustomDataSystem implements ShapeSystem<UiShapeCustomData[]> {
     // CORE
 
-    clear(): void {
+    clear(_reason: SystemClearReason, kept: ReadonlySet<LocalId>): void {
         mutable.data.clear();
-        $.leases.clear();
+        for (const id of $.leases.keys()) {
+            if (!kept.has(id)) $.leases.delete(id);
+        }
         $.data.clear();
     }
 
@@ -44,11 +46,17 @@ class CustomDataSystem implements ShapeSystem<UiShapeCustomData[]> {
         this.dropState(id, CLEAR_ALL);
     }
 
+    unload(id: LocalId): void {
+        mutable.data.delete(id);
+        $.data.delete(id);
+    }
+
     importLate(id: LocalId, data: UiShapeCustomData[], mode: SystemInformMode): void {
         if (data.length === 0) return;
 
         if (mode === "load") {
             mutable.data.set(id, data);
+            if ($.leases.has(id)) $.data.set(id, data);
         } else {
             const shapeId = getGlobalId(id);
             if (shapeId === undefined) throw new Error(`Shape ${id} not found`);

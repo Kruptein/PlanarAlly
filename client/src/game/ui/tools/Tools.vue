@@ -36,7 +36,7 @@ const visibleTools = computed(() => {
             if (dmTools.includes(toolName) && !gameState.reactive.isDm) continue;
 
             if (toolName === ToolName.Vision) {
-                if (accessState.reactive.ownedTokens.size <= 1) continue;
+                if ((accessState.reactive.ownedTokens.get("vision")?.size ?? 0) <= 1) continue;
             } else if (toolName === ToolName.Dice) {
                 if (!roomState.reactive.enableDice) continue;
             }

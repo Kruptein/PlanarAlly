@@ -107,6 +107,7 @@ tech changes will usually be stripped from release notes for the public
 -   Dropping a character from another location placed its top-left corner at the cursor instead of its center
 -   Note shape filter showed an id after switching location
 -   Note shape filter listed shapes of notes you have no access to
+-   Vision tool was shown in cases where less than 2 owned tokens had vision access
 
 ## [2026.2]
 

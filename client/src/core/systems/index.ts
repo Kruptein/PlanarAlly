@@ -40,6 +40,12 @@ export function placeInSystems(id: LocalId): void {
     }
 }
 
+export function unplaceInSystems(id: LocalId): void {
+    for (const system of Object.values(SYSTEMS)) {
+        system.unplace?.(id);
+    }
+}
+
 export function clearSystems(reason: SystemClearReason, kept: ReadonlySet<LocalId> = new Set()): void {
     for (const system of Object.values(SYSTEMS)) {
         system.clear(reason, kept);

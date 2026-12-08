@@ -19,7 +19,7 @@ import { addOperation } from "../../operations/undo";
 import { drawAuras } from "../../rendering/auras";
 import { drawTear } from "../../rendering/basic";
 import { drawCells } from "../../rendering/grid";
-import { demoteShape } from "../../shapes/loaded";
+import { unplaceShape } from "../../shapes/loaded";
 import { createOnServer, fromSystemForm, instantiateCompactForm, loadFromServer } from "../../shapes/transformations";
 import { BoundingRect } from "../../shapes/variants/simple/boundingRect";
 import { accessSystem } from "../../systems/access";
@@ -371,8 +371,8 @@ export class Layer implements ILayer {
             return false;
         }
 
-        // A leased shape is kept (without a layer) instead of dropped, its data has to be exported before it's removed
-        const demoteFrom = options.dropShapeId && isLeased(shape.id) ? fromSystemForm(shape.id) : undefined;
+        // A leased shape stays loaded (without a layer) instead of being dropped
+        const unplace = options.dropShapeId && isLeased(shape.id);
 
         if (locationSettingsState.raw.spawnLocations.value.includes(gId)) {
             locationSettingsSystem.setSpawnLocations(
@@ -390,7 +390,8 @@ export class Layer implements ILayer {
             visionState.removeShapeFromSourcesInView(this.floor, shape.id);
         }
 
-        groupSystem.removeGroupMember(shape.id, false);
+        // The group is the shape's own data, which a shape that stays loaded keeps
+        if (!unplace) groupSystem.removeGroupMember(shape.id, false);
 
         if (options.sync !== SyncMode.NO_SYNC && !shape.preventSync)
             sendRemoveShapes({ uuids: [gId], temporary: options.sync === SyncMode.TEMP_SYNC });
@@ -402,7 +403,7 @@ export class Layer implements ILayer {
         // Needs to be retrieved before dropping the ID
         const triggersVisionRecalc = shape.triggersVisionRecalc;
 
-        if (demoteFrom !== undefined) demoteShape(demoteFrom);
+        if (unplace) unplaceShape(shape);
         else if (options.dropShapeId) dropId(shape.id);
         markerSystem.removeMarker(shape.id, true);
 

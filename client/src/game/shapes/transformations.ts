@@ -133,10 +133,19 @@ export function instantiateCompactForm(
     if (mode !== "load") {
         compact.core.uuid = uuidv4();
     } else {
-        // The shape can already be loaded without being placed (see shapes/loaded.ts),
-        // the new instance replaces it and takes over its LocalId
+        // The shape can already be loaded without being placed (see shapes/loaded.ts).
+        // It's kept up to date while it's loaded, so it's placed as it is,
+        // otherwise (e.g. a refresh) the new instance replaces it and takes over its LocalId.
         const existing = getLocalId(compact.core.uuid, false);
-        if (existing !== undefined && knownId(existing) && !isPlaced(existing)) unloadToReservation(existing);
+        if (existing !== undefined && knownId(existing) && !isPlaced(existing)) {
+            const shape = getShape(existing)!;
+            if (compact.placement !== undefined) {
+                moveToRefPoint(shape, compact.core);
+                layerAddCallback(shape);
+                return shape;
+            }
+            unloadToReservation(existing);
+        }
     }
     // A character is linked to a single shape
     if (mode === "duplicate") {
@@ -153,6 +162,17 @@ export function instantiateCompactForm(
     compact.id = newShape.id;
 
     return runImportSystems(newShape, compact, mode, layerAddCallback);
+}
+
+// A shape that's moved to another location only gets a new position on the server,
+// which a client that's in neither location might not have
+function moveToRefPoint(shape: IShape, core: CompactShapeCore): void {
+    const { angle, points } = shape.getPositionRepresentation();
+    const [x, y] = points[0]!;
+    if (x === core.x && y === core.y && angle === core.angle) return;
+    const dx = core.x - x;
+    const dy = core.y - y;
+    shape.setPositionRepresentation({ angle: core.angle, points: points.map(([px, py]) => [px + dx, py + dy]) });
 }
 
 function importSystemForms(compact: CompactForm, mode: SystemInformMode, late: boolean = false): void {

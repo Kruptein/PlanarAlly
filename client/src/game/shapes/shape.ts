@@ -285,6 +285,15 @@ export abstract class Shape implements IShape {
         this.layer?.enterLayer(this);
     }
 
+    unsetLayer(): void {
+        for (const { shape } of this._dependentShapes) {
+            shape.unsetLayer();
+        }
+        this.layer?.exitLayer(this);
+        this.floorId = undefined;
+        this.layerName = undefined;
+    }
+
     getPositionRepresentation(): { angle: number; points: [number, number][] } {
         return { angle: this.angle, points: [toArrayP(this.refPoint)] };
     }

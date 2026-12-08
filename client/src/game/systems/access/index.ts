@@ -57,6 +57,10 @@ class AccessSystem implements ShapeSystem<AccessMap | undefined> {
         this._updateOwnedState(id);
     }
 
+    unplace(id: LocalId): void {
+        this._updateOwnedState(id);
+    }
+
     export(id: LocalId): AccessMap | undefined {
         return mutable.access.get(id);
     }

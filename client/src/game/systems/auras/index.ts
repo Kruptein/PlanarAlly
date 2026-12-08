@@ -41,6 +41,17 @@ class AuraSystem implements ShapeSystem<Aura[]> {
         }
     }
 
+    // Auras are usually imported after the shape is placed, this handles shapes that were loaded before being placed.
+    // Removing a shape from its layer removes its vision sources.
+    place(id: LocalId): void {
+        const floorId = getShape(id)?.floorId;
+        if (floorId === undefined) return;
+        for (const aura of this.data.get(id) ?? []) {
+            if (aura.active && aura.visionSource)
+                visionState.addVisionSource({ aura: aura.uuid, shape: id, isFloodLight: aura.floodLight }, floorId);
+        }
+    }
+
     importLate(id: LocalId, data: Aura[], mode: SystemInformMode): void {
         if (data.length === 0) return;
 

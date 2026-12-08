@@ -29,6 +29,9 @@ export interface System {
     // State that only makes sense for shapes on the map (e.g. owned tokens) should be registered here instead of on import,
     // as a shape instance is not necessarily placed.
     place?: (id: LocalId) => void;
+    // Called when a shape that stays loaded is taken off the map (see shapes/loaded.ts), the reverse of `place`.
+    // Shapes that are dropped are not unplaced first.
+    unplace?: (id: LocalId) => void;
 }
 
 export interface ShapeSystem<T> extends System {

@@ -82,19 +82,23 @@ class InitiativeSystem implements ShapeSystem<CommonInitiativeData | undefined> 
         }
     }
 
-    importLate(id: LocalId, data: CommonInitiativeData | undefined, mode: SystemInformMode): void {
-        // Initiative entries only track shapes in the current location
-        if (!isPlaced(id)) return;
+    // Initiative entries only track shapes in the current location
+    place(id: LocalId): void {
         const globalId = getGlobalId(id);
         if (globalId === undefined) return;
-
-        if (mode === "load") {
-            for (const actor of [...$.locationData, ...$.newData]) {
-                if (actor.globalId === globalId) actor.localId = id;
-            }
-        } else if (mode === "create" && data !== undefined) {
-            this.restoreInitiative(id, globalId, data);
+        for (const actor of [...$.locationData, ...$.newData]) {
+            if (actor.globalId === globalId) actor.localId = id;
         }
+    }
+
+    unplace(id: LocalId): void {
+        this.drop(id);
+    }
+
+    importLate(id: LocalId, data: CommonInitiativeData | undefined, mode: SystemInformMode): void {
+        if (mode !== "create" || data === undefined || !isPlaced(id)) return;
+        const globalId = getGlobalId(id);
+        if (globalId !== undefined) this.restoreInitiative(id, globalId, data);
     }
 
     // Re-adds the entry of a shape that is re-created from its exported data (e.g. undoing a shape removal)

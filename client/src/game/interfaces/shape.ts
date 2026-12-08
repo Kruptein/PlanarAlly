@@ -87,6 +87,8 @@ export interface IShape extends SimpleShape {
     get angle(): number;
     set angle(angle: number);
     setLayer: (floor: FloorId, layer: LayerName) => void;
+    // The shape stays loaded without being on the map (see shapes/loaded.ts)
+    unsetLayer: () => void;
     getPositionRepresentation: () => { angle: number; points: [number, number][] };
     setPositionRepresentation: (position: { angle: number; points: [number, number][] }) => void;
     invalidate: (skipLightUpdate: boolean) => void;

@@ -1,6 +1,6 @@
 import type { ApiShape } from "../../apiTypes";
 import type { GlobalId, LocalId } from "../../core/id";
-import { registerSystem } from "../../core/systems";
+import { registerSystem, unplaceInSystems } from "../../core/systems";
 import { fetchFullShape, sendShapeSubscribe, sendShapeUnsubscribe } from "../api/emits/shape/core";
 import { socket } from "../api/socket";
 import {
@@ -14,8 +14,8 @@ import {
     isPlaced,
     knownId,
     removeLease,
-    unloadToReservation,
 } from "../id";
+import type { IShape } from "../interfaces/shape";
 
 import { type CompactForm, fromSystemForm, instantiateCompactForm, loadFromServer } from "./transformations";
 
@@ -216,11 +216,10 @@ function notifyPlacementChanged(shape: GlobalId): void {
     });
 }
 
-// A leased shape that leaves the current location is rebuilt without a layer from its own (up to date) data
-export function demoteShape(compact: CompactForm): void {
-    unloadToReservation(compact.id);
-    instantiateUnplaced(compact);
-    notifyPlacementChanged(compact.core.uuid);
+// A leased shape that leaves the current location keeps its instance and data, it's only taken off the map
+export function unplaceShape(shape: IShape): void {
+    shape.unsetLayer();
+    unplaceInSystems(shape.id);
 }
 
 // Leased shapes survive clearing the game (e.g. a location change), by exporting them before and restoring them after
@@ -237,16 +236,19 @@ export function restoreLeasedShapes(shapes: CompactForm[]): void {
     }
 }
 
+function notifyLeasedPlacementChanged(id: LocalId): void {
+    if (!isLeased(id)) return;
+    const shape = getGlobalId(id);
+    if (shape !== undefined) notifyPlacementChanged(shape);
+}
+
 registerSystem(
     "shapeLeases",
     {
         // Leases survive clearing the game, see exportLeasedShapes
         clear: () => {},
-        place: (id) => {
-            if (!isLeased(id)) return;
-            const shape = getGlobalId(id);
-            if (shape !== undefined) notifyPlacementChanged(shape);
-        },
+        place: notifyLeasedPlacementChanged,
+        unplace: notifyLeasedPlacementChanged,
     },
     false,
 );

@@ -1,5 +1,4 @@
 import json
-import re
 from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import urljoin, urlsplit
@@ -11,8 +10,6 @@ from ..api.models.mods import ApiModMeta, ModToml
 from ..config import cfg
 from ..logs import logger
 from ..utils import FILE_DIR
-
-_TAG = re.compile(r"^[A-Za-z0-9_-]+$")
 
 
 @dataclass(frozen=True)
@@ -110,9 +107,6 @@ def _read_mod(folder: Path) -> DevMod | None:
         _warn_once(f"Skipping dev mod {folder}: {error}")
         return None
     meta = parsed.mod
-    if not _TAG.fullmatch(meta.tag):
-        _warn_once(f"Skipping dev mod {folder}: tag must match [A-Za-z0-9_-]+")
-        return None
     dev_server = _vite_dev_server(toml_path.parent)
     if dev_server is None and not (asset_root / "index.js").is_file():
         return None
@@ -121,7 +115,8 @@ def _read_mod(folder: Path) -> DevMod | None:
         toml_path=toml_path,
         asset_root=asset_root,
         meta=ApiModMeta(
-            apiSchema=meta.apiSchema,
+            modApi=meta.modApi,
+            dependencies=parsed.dependencies,
             tag=meta.tag,
             name=meta.name,
             version=meta.version,

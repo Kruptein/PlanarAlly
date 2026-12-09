@@ -1,12 +1,20 @@
 import { markRaw, ref } from "vue";
 
-import type { ApiModEnabled, ApiModLink, ApiModMeta, ApiRoomMod } from "../apiTypes";
+import type {
+    ApiDevModsActiveState,
+    ApiModEnabled,
+    ApiModForced,
+    ApiModLink,
+    ApiModMeta,
+    ApiRoomMod,
+} from "../apiTypes";
 import { baseAdjust } from "../core/http";
 import { getLocalStorageObject, setLocalStorageObject } from "../localStorageHelpers";
 
 import { modEvents } from "./events";
 import { shutdownMod } from "./lifecycle";
 import type { Mod } from "./models";
+import { requirementProblems } from "./requirements";
 
 export interface LoadedMod {
     id: string;
@@ -27,10 +35,11 @@ const { promise: modsLoading, resolve: resolveModsLoading } = Promise.withResolv
 export { modsLoading };
 
 const DISABLED_DEV_MODS_KEY = "devMods.disabled";
+const FORCED_DEV_MODS_KEY = "devMods.forced";
 
-function disabledDevTags(): Set<string> {
+function storedTags(key: string): Set<string> {
     try {
-        const raw = getLocalStorageObject(DISABLED_DEV_MODS_KEY);
+        const raw = getLocalStorageObject(key);
         if (!Array.isArray(raw)) return new Set();
         return new Set(raw.filter((tag): tag is string => typeof tag === "string"));
     } catch {
@@ -38,24 +47,101 @@ function disabledDevTags(): Set<string> {
     }
 }
 
+function storeTag(key: string, tag: string, included: boolean): void {
+    const tags = storedTags(key);
+    if (included) tags.add(tag);
+    else tags.delete(tag);
+    setLocalStorageObject(key, [...tags]);
+}
+
 export function disabledDevModTags(): string[] {
-    return [...disabledDevTags()];
+    return [...storedTags(DISABLED_DEV_MODS_KEY)];
+}
+
+export function forcedDevModTags(): string[] {
+    return [...storedTags(FORCED_DEV_MODS_KEY)];
 }
 
 function devModEnabled(tag: string): boolean {
-    return !disabledDevTags().has(tag);
+    return !storedTags(DISABLED_DEV_MODS_KEY).has(tag);
 }
 
-function storeDevModEnabled(tag: string, enabled: boolean): void {
-    const tags = disabledDevTags();
-    if (enabled) tags.delete(tag);
-    else tags.add(tag);
-    setLocalStorageObject(DISABLED_DEV_MODS_KEY, [...tags]);
+function devModForced(tag: string): boolean {
+    return storedTags(FORCED_DEV_MODS_KEY).has(tag);
 }
 
 function applyDevPreference(mod: ApiRoomMod): ApiRoomMod {
     if (!mod.dev) return mod;
-    return { ...mod, enabled: devModEnabled(mod.tag) };
+    return { ...mod, enabled: devModEnabled(mod.tag), forced: devModForced(mod.tag) };
+}
+
+function isLoaded(meta: ApiModMeta): boolean {
+    const id = loadedModId(meta);
+    return loadedMods.value.some((loaded) => loaded.id === id);
+}
+
+// What keeps the mod from loading, checked against the mods that are currently loaded
+export function modProblems(meta: ApiModMeta): string[] {
+    return requirementProblems(
+        meta,
+        loadedMods.value.map((loaded) => loaded.meta),
+    );
+}
+
+function mayLoad(mod: ApiRoomMod): boolean {
+    return mod.forced || modProblems(mod).length === 0;
+}
+
+// Loads the enabled mods that are not loaded yet, each after the mods it depends on.
+// Forced mods with unmet requirements only load once nothing else can, so their dependencies still go first.
+async function loadPending(activate: boolean): Promise<void> {
+    const attempted = new Set<string>();
+    let allowForced = false;
+    for (;;) {
+        const next = roomMods.value.find(
+            (mod) =>
+                mod.enabled &&
+                !attempted.has(loadedModId(mod)) &&
+                !isLoaded(mod) &&
+                (modProblems(mod).length === 0 || (allowForced && mod.forced)),
+        );
+        if (next === undefined) {
+            if (allowForced) return;
+            allowForced = true;
+            continue;
+        }
+        allowForced = false;
+        attempted.add(loadedModId(next));
+        // oxlint-disable-next-line no-await-in-loop
+        const loaded = await loadMod(next);
+        if (loaded && activate) {
+            // oxlint-disable-next-line no-await-in-loop
+            await activateMod(loaded);
+        }
+    }
+}
+
+// Unloads the loaded mods that no longer meet their requirements, unless they are forced.
+// Repeats because unloading a mod can break the mods that depend on it in turn.
+async function unloadBroken(): Promise<void> {
+    for (;;) {
+        const broken = loadedMods.value.find(
+            (loaded) =>
+                roomMods.value.find((mod) => loadedModId(mod) === loaded.id)?.forced !== true &&
+                modProblems(loaded.meta).length > 0,
+        );
+        if (broken === undefined) return;
+        console.warn(`Unloading mod ${broken.id}: ${modProblems(broken.meta).join(", ")}`);
+        // oxlint-disable-next-line no-await-in-loop
+        await unloadMod(broken.id);
+    }
+}
+
+// Brings the loaded mods in line with the room mods after a mod was added, removed or changed.
+// Loading goes first so a replaced dependency is back before its dependents are checked.
+async function settleMods(): Promise<void> {
+    await loadPending(true);
+    await unloadBroken();
 }
 
 export function loadedModId(meta: { tag: string; version: string; hash: string; dev?: boolean }): string {
@@ -84,11 +170,7 @@ export async function loadMod(meta: ApiModMeta, cacheBust?: string): Promise<Loa
 export async function loadRoomMods(mods: ApiRoomMod[]): Promise<void> {
     roomMods.value = mods.map(applyDevPreference);
     devModsActive.value = mods.some((mod) => mod.dev);
-    for (const modMeta of roomMods.value) {
-        if (!modMeta.enabled) continue;
-        // oxlint-disable-next-line no-await-in-loop
-        await loadMod(modMeta);
-    }
+    await loadPending(false);
     roomModsReady = true;
     resolveModsLoading();
     if (pendingDevMods) {
@@ -111,7 +193,7 @@ export async function syncDevMods(mods: ApiModMeta[], force: boolean): Promise<v
     devModsActive.value = mods.length > 0;
     roomMods.value = [
         ...roomMods.value.filter((mod) => !mod.dev),
-        ...mods.map((meta) => ({ ...meta, enabled: devModEnabled(meta.tag) })),
+        ...mods.map((meta) => ({ ...meta, enabled: devModEnabled(meta.tag), forced: devModForced(meta.tag) })),
     ];
     const tags = new Set(mods.map((mod) => mod.tag));
     const removed = loadedMods.value.filter((existing) => existing.meta.dev && !tags.has(existing.meta.tag));
@@ -148,6 +230,7 @@ export async function syncDevMods(mods: ApiModMeta[], force: boolean): Promise<v
             // oxlint-disable-next-line no-await-in-loop
             await unloadMod(existing.id);
         }
+        if (!mayLoad({ ...meta, enabled: true, forced: devModForced(meta.tag) })) continue;
         // oxlint-disable-next-line no-await-in-loop
         const loaded = await loadMod(meta, server === undefined ? cacheBust : undefined);
         if (loaded) {
@@ -155,6 +238,7 @@ export async function syncDevMods(mods: ApiModMeta[], force: boolean): Promise<v
             await activateMod(loaded);
         }
     }
+    await settleMods();
 }
 
 export async function replaceRoomMod(meta: ApiModMeta): Promise<void> {
@@ -162,7 +246,10 @@ export async function replaceRoomMod(meta: ApiModMeta): Promise<void> {
         console.debug(`Dev mod ${meta.tag} is active; leaving the published upload linked for later.`);
         return;
     }
-    roomMods.value = [...roomMods.value.filter((mod) => mod.dev || mod.tag !== meta.tag), { ...meta, enabled: true }];
+    roomMods.value = [
+        ...roomMods.value.filter((mod) => mod.dev || mod.tag !== meta.tag),
+        { ...meta, enabled: true, forced: false },
+    ];
     const nextId = loadedModId(meta);
     const replaced = loadedMods.value.filter(
         (existing) => !existing.meta.dev && existing.meta.tag === meta.tag && existing.id !== nextId,
@@ -171,8 +258,7 @@ export async function replaceRoomMod(meta: ApiModMeta): Promise<void> {
         // oxlint-disable-next-line no-await-in-loop
         await unloadMod(existing.id);
     }
-    const loaded = await loadMod(meta);
-    if (loaded) await activateMod(loaded);
+    await settleMods();
 }
 
 export async function setRoomModEnabled(update: ApiModEnabled): Promise<void> {
@@ -180,36 +266,57 @@ export async function setRoomModEnabled(update: ApiModEnabled): Promise<void> {
         (item) => item.tag === update.tag && item.version === update.version && item.hash === update.hash,
     );
     if (mod) mod.enabled = update.enabled;
-    if (update.enabled) {
-        if (mod === undefined) {
-            console.error(
-                `Mod ${update.tag} ${update.version} ${update.hash} was not found during activation attempt.`,
-            );
-            return;
-        }
-        const loaded = await loadMod(mod);
-        if (loaded) await activateMod(loaded);
-    } else if (mod) {
-        await unloadMod(loadedModId(mod));
-    } else {
-        await unloadMod(loadedModId(update));
+    if (update.enabled && mod === undefined) {
+        console.error(`Mod ${update.tag} ${update.version} ${update.hash} was not found during activation attempt.`);
+        return;
     }
+    if (!update.enabled) await unloadMod(loadedModId(mod ?? update));
+    await settleMods();
 }
 
 export async function setDevModEnabled(tag: string, enabled: boolean): Promise<void> {
-    storeDevModEnabled(tag, enabled);
+    storeTag(DISABLED_DEV_MODS_KEY, tag, !enabled);
     const mod = roomMods.value.find((item) => item.dev && item.tag === tag);
     if (mod === undefined) return;
     await setRoomModEnabled({ tag: mod.tag, version: mod.version, hash: mod.hash, enabled });
 }
 
-export async function applyDevModActiveState(disabled: string[]): Promise<void> {
-    const tags = new Set(disabled);
-    setLocalStorageObject(DISABLED_DEV_MODS_KEY, [...tags]);
+export async function setRoomModForced(update: ApiModForced): Promise<void> {
+    const mod = roomMods.value.find(
+        (item) => item.tag === update.tag && item.version === update.version && item.hash === update.hash,
+    );
+    if (mod === undefined) return;
+    mod.forced = update.forced;
+    await settleMods();
+}
+
+export async function setDevModForced(tag: string, forced: boolean): Promise<void> {
+    storeTag(FORCED_DEV_MODS_KEY, tag, forced);
+    const mod = roomMods.value.find((item) => item.dev && item.tag === tag);
+    if (mod === undefined) return;
+    await setRoomModForced({ tag: mod.tag, version: mod.version, hash: mod.hash, forced });
+}
+
+export async function applyDevModActiveState(state: ApiDevModsActiveState): Promise<void> {
+    const disabled = new Set(state.disabled);
+    const forced = new Set(state.forced);
+    setLocalStorageObject(DISABLED_DEV_MODS_KEY, [...disabled]);
+    setLocalStorageObject(FORCED_DEV_MODS_KEY, [...forced]);
     for (const mod of roomMods.value) {
-        if (!mod.dev || mod.enabled === !tags.has(mod.tag)) continue;
-        // oxlint-disable-next-line no-await-in-loop
-        await setRoomModEnabled({ tag: mod.tag, version: mod.version, hash: mod.hash, enabled: !tags.has(mod.tag) });
+        if (!mod.dev) continue;
+        if (mod.forced !== forced.has(mod.tag)) {
+            // oxlint-disable-next-line no-await-in-loop
+            await setRoomModForced({ tag: mod.tag, version: mod.version, hash: mod.hash, forced: forced.has(mod.tag) });
+        }
+        if (mod.enabled !== !disabled.has(mod.tag)) {
+            // oxlint-disable-next-line no-await-in-loop
+            await setRoomModEnabled({
+                tag: mod.tag,
+                version: mod.version,
+                hash: mod.hash,
+                enabled: !disabled.has(mod.tag),
+            });
+        }
     }
 }
 
@@ -218,6 +325,7 @@ export async function forgetRoomMod(link: ApiModLink): Promise<void> {
         (mod) => mod.tag !== link.tag || mod.version !== link.version || mod.hash !== link.hash,
     );
     await unloadMod(loadedModId(link));
+    await unloadBroken();
 }
 
 export async function unloadMod(id: string): Promise<void> {

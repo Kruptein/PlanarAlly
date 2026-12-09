@@ -1,4 +1,3 @@
-import re
 from typing import Any
 
 from ... import auth
@@ -13,15 +12,17 @@ from ...models.role import Role
 from ...mods.watch import publish_dev_mods
 from ...state.game import game_state
 from ..helpers import _send_game
-from ..models.mods import ApiDevModsActiveState, ApiModEnabled, ApiModLink, ApiModReplace
-
-_DEV_TAG = re.compile(r"^[A-Za-z0-9_-]+$")
+from ..models.mods import MOD_TAG, ApiDevModsActiveState, ApiModEnabled, ApiModForced, ApiModLink, ApiModReplace
 
 
 @sio.on("Mods.Room.Remove", namespace=GAME_NS)
 @auth.login_required(app, sio, "game")
 async def remove_mod_from_room(sid: str, raw_data: Any):
     pr: PlayerRoom = game_state.get(sid)
+
+    if pr.role != Role.DM:
+        logger.warning(f"{pr.player.name} attempted to remove a mod from a room as a non DM.")
+        return
 
     data = ApiModLink(**raw_data)
 
@@ -42,6 +43,10 @@ async def remove_mod_from_room(sid: str, raw_data: Any):
 @auth.login_required(app, sio, "game")
 async def link_mod_to_room(sid: str, data: Any):
     pr: PlayerRoom = game_state.get(sid)
+
+    if pr.role != Role.DM:
+        logger.warning(f"{pr.player.name} attempted to link a mod to a room as a non DM.")
+        return
 
     mod_link = ApiModLink(**data)
 
@@ -97,6 +102,37 @@ async def set_room_mod_enabled(sid: str, raw_data: Any):
     )
 
 
+@sio.on("Mods.Room.SetForced", namespace=GAME_NS)
+@auth.login_required(app, sio, "game")
+async def set_room_mod_forced(sid: str, raw_data: Any):
+    pr: PlayerRoom = game_state.get(sid)
+
+    if pr.role != Role.DM:
+        logger.warning(f"{pr.player.name} attempted to force load a mod as a non DM.")
+        return
+
+    data = ApiModForced(**raw_data)
+    mod = Mod.get_or_none(tag=data.tag, version=data.version, hash=data.hash)
+    if not mod:
+        logger.error(f"Unknown mod {data.tag} {data.version} {data.hash}")
+        return
+
+    room_mod = ModRoom.get_or_none(mod=mod, room=pr.room)
+    if room_mod is None:
+        logger.error(f"Mod {data.tag} {data.version} {data.hash} is not linked to {pr.room.name}")
+        return
+
+    room_mod.forced = data.forced
+    room_mod.save()
+
+    await _send_game(
+        "Mods.Room.SetForced",
+        data.model_dump(),
+        room=pr.room.get_path(),
+        skip_sid=sid,
+    )
+
+
 @sio.on("Mods.Dev.SyncActive", namespace=GAME_NS)
 @auth.login_required(app, sio, "game")
 async def sync_dev_mod_active_state(sid: str, raw_data: Any):
@@ -107,10 +143,11 @@ async def sync_dev_mod_active_state(sid: str, raw_data: Any):
         return
 
     data = ApiDevModsActiveState(**raw_data)
-    disabled = list(dict.fromkeys(tag for tag in data.disabled if _DEV_TAG.fullmatch(tag)))
+    disabled = list(dict.fromkeys(tag for tag in data.disabled if MOD_TAG.fullmatch(tag)))
+    forced = list(dict.fromkeys(tag for tag in data.forced if MOD_TAG.fullmatch(tag)))
     await sio.emit(
         "Mods.Dev.ActiveState.Set",
-        ApiDevModsActiveState(disabled=disabled).model_dump(),
+        ApiDevModsActiveState(disabled=disabled, forced=forced).model_dump(),
         skip_sid=sid,
         namespace=GAME_NS,
     )

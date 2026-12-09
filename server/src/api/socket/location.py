@@ -103,12 +103,12 @@ async def load_location(sid: str, location: Location, *, complete=False):
         dev_mods = load_dev_mods()
         dev_tags = {mod.tag for mod in dev_mods}
         mods = [
-            ApiRoomMod(**mod_room.mod.as_pydantic().model_dump(), enabled=mod_room.enabled)
+            ApiRoomMod(**mod_room.mod.as_pydantic().model_dump(), enabled=mod_room.enabled, forced=mod_room.forced)
             for mod_room in ModRoom.select().where(ModRoom.room == pr.room)
             if mod_room.mod.tag not in dev_tags
         ]
-        # Dev mods are always reported as enabled, their real status is managed in client localStorage
-        mods.extend(ApiRoomMod(**mod.model_dump(), enabled=True) for mod in dev_mods)
+        # Dev mods are always reported as enabled and not forced, their real status is managed in client localStorage
+        mods.extend(ApiRoomMod(**mod.model_dump(), enabled=True, forced=False) for mod in dev_mods)
         await _send_game(
             "Room.Info.Set",
             RoomInfoSet(

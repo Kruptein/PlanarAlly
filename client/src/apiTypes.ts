@@ -277,15 +277,19 @@ export interface ApiDevModsUpdate {
 }
 export interface ApiDevModsActiveState {
   disabled: string[];
+  forced: string[];
 }
 export interface ApiModMeta {
-  apiSchema: string;
   tag: string;
   name: string;
   version: string;
   author: string;
   shortDescription: string;
   description: string;
+  modApi?: string | null;
+  dependencies: {
+    [k: string]: string;
+  };
   hash: string;
   hasCss: boolean;
   dev: boolean;
@@ -294,6 +298,7 @@ export interface ApiModMeta {
 }
 export interface ApiRoomMod extends ApiModMeta {
   enabled: boolean;
+  forced: boolean;
 }
 export interface ApiFloor {
   index: number;
@@ -383,6 +388,9 @@ export interface ApiModLink {
 }
 export interface ApiModEnabled extends ApiModLink {
   enabled: boolean;
+}
+export interface ApiModForced extends ApiModLink {
+  forced: boolean;
 }
 export interface ApiModReplace {
   mod: ApiModMeta;
@@ -591,13 +599,13 @@ export interface Viewport {
   offset_y?: number;
 }
 export interface CoreModMeta {
-  apiSchema: string;
   tag: string;
   name: string;
   version: string;
   author: string;
   shortDescription: string;
   description: string;
+  modApi?: string | null;
 }
 export interface DiceRollResult {
   player: string;
@@ -706,7 +714,11 @@ export interface LogicTeleportRequest {
   transfers: GlobalId[];
 }
 export interface ModToml {
+  manifestVersion: number;
   mod: CoreModMeta;
+  dependencies?: {
+    [k: string]: string;
+  };
 }
 export interface NotificationShow {
   uuid: string;

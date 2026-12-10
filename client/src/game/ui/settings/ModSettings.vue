@@ -6,20 +6,26 @@ import { useToast } from "vue-toastification";
 import type { ApiModMeta, ApiRoomMod } from "../../../apiTypes";
 import Modal from "../../../core/components/modals/Modal.vue";
 import { http } from "../../../core/http";
+import { useModal } from "../../../core/plugins/modals/plugin";
 import {
     devModsActive,
     disabledDevModTags,
+    forcedDevModTags,
     loadedModId,
     loadedMods,
+    modProblems,
     roomMods,
     setDevModEnabled,
+    setDevModForced,
     setRoomModEnabled,
+    setRoomModForced,
 } from "../../../mods";
 import {
     sendLinkModToRoom,
     sendReloadDevMods,
     sendRemoveModFromRoom,
     sendSetRoomModEnabled,
+    sendSetRoomModForced,
     sendSyncDevModActiveState,
 } from "../../api/emits/mods";
 
@@ -27,6 +33,7 @@ defineProps<{ global: boolean; tabSelected: ComputedRef<string> }>();
 
 const { t } = useI18n();
 const toast = useToast();
+const modals = useModal();
 
 const uploadInput = useTemplateRef<HTMLInputElement>("uploadInput");
 const selectedName = ref<string>();
@@ -79,7 +86,38 @@ function removeMod(meta: ApiModMeta): void {
 }
 
 function syncDevModState(): void {
-    sendSyncDevModActiveState({ disabled: disabledDevModTags() });
+    sendSyncDevModActiveState({ disabled: disabledDevModTags(), forced: forcedDevModTags() });
+}
+
+function isLoaded(mod: ApiRoomMod): boolean {
+    return loadedMods.value.some((loaded) => loaded.id === loadedModId(mod));
+}
+
+function problems(mod: ApiRoomMod): string[] {
+    return mod.enabled ? modProblems(mod) : [];
+}
+
+async function forceLoad(mod: ApiRoomMod): Promise<void> {
+    const answer = await modals.confirm(
+        `Load ${mod.name} anyway?`,
+        `Its requirements are not met, so it may not work or may break other parts of the game. ${problems(mod).join(". ")}.`,
+        { yes: "Load anyway", focus: "deny" },
+    );
+    if (answer === true) setForced(mod, true);
+}
+
+function setForced(mod: ApiRoomMod, forced: boolean): void {
+    if (mod.dev) {
+        setDevModForced(mod.tag, forced).catch((error: unknown) => {
+            console.error("Failed to set dev mod forced state", mod.tag, error);
+        });
+        return;
+    }
+    const update = { tag: mod.tag, version: mod.version, hash: mod.hash, forced };
+    sendSetRoomModForced(update);
+    setRoomModForced(update).catch((error: unknown) => {
+        console.error("Failed to set mod forced state", mod.tag, error);
+    });
 }
 
 function modSettings(mod: ApiRoomMod): Component | undefined {
@@ -172,6 +210,7 @@ function setEnabled(mod: ApiRoomMod, enabled: boolean): void {
             <div class="row">
                 <label :for="`mod-enabled-${loadedModId(mod)}`" :class="{ inactive: !mod.enabled }">
                     {{ mod.tag }} {{ mod.version }}<template v-if="mod.dev"> (dev)</template>
+                    <template v-if="mod.forced"> (forced)</template>
                 </label>
                 <div class="actions">
                     <font-awesome-icon
@@ -193,6 +232,13 @@ function setEnabled(mod: ApiRoomMod, enabled: boolean): void {
                 </div>
             </div>
             <div class="description" :class="{ inactive: !mod.enabled }">{{ mod.shortDescription }}</div>
+            <div v-if="problems(mod).length > 0 || mod.forced" class="requirements">
+                <ul v-if="problems(mod).length > 0">
+                    <li v-for="problem of problems(mod)" :key="problem">{{ problem }}</li>
+                </ul>
+                <button v-if="mod.forced" type="button" @click="setForced(mod, false)">Stop forcing</button>
+                <button v-else-if="!isLoaded(mod)" type="button" @click="forceLoad(mod)">Load anyway</button>
+            </div>
         </template>
         <div v-if="roomMods.length === 0" class="spanrow">No mods added yet.</div>
     </div>
@@ -259,5 +305,25 @@ function setEnabled(mod: ApiRoomMod, enabled: boolean): void {
 
 .inactive {
     opacity: 0.55;
+}
+
+.requirements {
+    grid-column: span 2;
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 1rem;
+    padding-left: 1rem;
+    color: #b54708;
+
+    ul {
+        margin: 0;
+        padding-left: 1rem;
+    }
+
+    button {
+        flex-shrink: 0;
+        cursor: pointer;
+    }
 }
 </style>

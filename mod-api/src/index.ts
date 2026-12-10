@@ -182,13 +182,16 @@ export interface ApiShapeCustomDataIdentifier {
 }
 
 export interface ApiModMeta {
-  apiSchema: string;
   tag: string;
   name: string;
   version: string;
   author: string;
   shortDescription: string;
   description: string;
+  // npm style range of @planarally/mod-api versions the mod works with
+  modApi?: string | null;
+  // Mod tag to an npm style version range
+  dependencies: Record<string, string>;
   hash: string;
   hasCss: boolean;
   dev?: boolean;

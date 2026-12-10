@@ -4,10 +4,18 @@ import type {
     ApiDevModsActiveState,
     ApiDevModsUpdate,
     ApiModEnabled,
+    ApiModForced,
     ApiModLink,
     ApiModReplace,
 } from "../../../apiTypes";
-import { applyDevModActiveState, forgetRoomMod, replaceRoomMod, setRoomModEnabled, syncDevMods } from "../../../mods";
+import {
+    applyDevModActiveState,
+    forgetRoomMod,
+    replaceRoomMod,
+    setRoomModEnabled,
+    setRoomModForced,
+    syncDevMods,
+} from "../../../mods";
 import { socket } from "../socket";
 
 const toast = useToast();
@@ -31,8 +39,14 @@ socket.on("Mods.Room.SetEnabled", (data: ApiModEnabled) => {
     });
 });
 
+socket.on("Mods.Room.SetForced", (data: ApiModForced) => {
+    setRoomModForced(data).catch((error: unknown) => {
+        console.error("Failed to set mod forced state", data.tag, error);
+    });
+});
+
 socket.on("Mods.Dev.ActiveState.Set", (data: ApiDevModsActiveState) => {
-    applyDevModActiveState(data.disabled).catch((error: unknown) => {
+    applyDevModActiveState(data).catch((error: unknown) => {
         console.error("Failed to apply dev mod state", error);
     });
 });

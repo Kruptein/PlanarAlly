@@ -1,5 +1,6 @@
 import hashlib
 import io
+import json
 from datetime import UTC, datetime
 from zipfile import BadZipFile, ZipFile
 
@@ -54,7 +55,8 @@ async def upload(request: web.Request) -> web.Response:
                 version=mod_meta.mod.version,
                 hash=hash_data,
                 defaults={
-                    "api_schema": mod_meta.mod.apiSchema,
+                    "mod_api": mod_meta.mod.modApi,
+                    "dependency_ranges": json.dumps(mod_meta.dependencies),
                     "first_uploaded_at": datetime.now(tz=UTC),
                     "first_uploaded_by": user,
                     "author": mod_meta.mod.author,

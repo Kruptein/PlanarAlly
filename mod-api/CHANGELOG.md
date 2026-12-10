@@ -4,12 +4,16 @@
 - `systems.initiative` and `systemsState.initiative`, with the `InitiativeData`, `InitiativeEffect`, `InitiativeSort` and `InitiativeEffectUpdateTiming` types
 - `ui.characters.registerContextMenuEntry` to add entries to a character's context menu in the characters list, with the `CharacterMenuTarget` type
 - `shapes` with `load` / `use` to keep a shape around through a `ShapeHandle` (which reports its `ShapeHandleState`), also for shapes in other locations (released shapes stay loaded for a minute, so loading them again soon after is instant), and `getGlobalId` / `getCharacter` / `isPlaced` lookups
+- `modApi` and `dependencies` on `ApiModMeta`, as declared in the mod's `mod.toml`
 
 ### Deprecated
 - `getShape`, `getGlobalId` and the `ModShape` type, use `shapes` instead. They will be removed in a future version
 
 ### Changed
 - `ClientNote.shapes` and the shape argument of `systems.notes.attachShape` / `systems.notes.removeShape` use `GlobalId` instead of `LocalId`, as notes can be linked to shapes in other locations
+
+### Removed
+- `apiSchema` from `ApiModMeta`, `mod.toml` declares its format with a top-level `manifestVersion` instead
 
 ## [0.7.0]
 

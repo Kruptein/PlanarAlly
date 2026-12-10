@@ -33,6 +33,8 @@ tech changes will usually be stripped from release notes for the public
 -   [mods] Dice variables can be qualified with their source, e.g. `{srd-5.1:str}` or `{srd-5.1:/abilities/scores/str}`
 -   [mods] Shape and room DataBlocks have configurable read and write access (`dm`, `room` and for shapes also `owner`)
 -   [mods] Mods can provide an api to other mods with `provideApi`, which other mods can access with `getModApi`
+-   [mods] `mod.toml` can declare the mod-api versions a mod works with (`modApi = "^0.8.0"`) and the mods it depends on (`[dependencies]`, e.g. `"planarally.srd-5-1" = "^0.2.0"`). Mods load and initialise after their dependencies, mods with unmet requirements are not loaded, and mods are unloaded when a dependency is disabled or replaced by an incompatible version
+-   [mods/DM] The mod list shows why a mod is not loaded, with a "Load anyway" option to force load it
 
 ### Changed
 
@@ -56,6 +58,8 @@ tech changes will usually be stripped from release notes for the public
 -   [tech] Shapes outside the current location can be loaded (without being placed) through leases, leased shapes stay loaded when they enter or leave the location or when the location changes and are updated in place with the shape data the server sends; systems get an `unplace` hook for shapes that are taken off the map while staying loaded and keep the data of these shapes when clearing
 -   [tech] Shape updates are sent to the shape's own location instead of the editor's, and to clients holding a lease on the shape (including trackers and auras moved from a shape they don't know); leases are invalidated when the shape is deleted or no longer accessible
 -   [tech] Looking up a shape's LocalId by its GlobalId no longer scans all known ids, which sped up handling server updates on big maps
+-   [mods] Mod tags must be a namespace and a name, e.g. `planarally.srd-5-1`, in lowercase letters, digits and dashes, and versions must be semantic versions. Mods that were already uploaded keep working
+-   [mods] `mod.toml` declares the version of its format with a top-level `manifestVersion = 2`, replacing `apiSchema`. Mods with a manifest format the server doesn't support are rejected
 
 ### Removed
 
@@ -64,6 +68,8 @@ tech changes will usually be stripped from release notes for the public
 ### Fixed
 
 -   [server] Full shape info could be requested for any shape, regardless of room or access
+-   [server] A mod's tag or version could make its upload extract outside the mods folder
+-   [mods] Players could link mods to or remove mods from a room
 -   Moving a polygon or line to another location left its other points at their old position
 -   Shapes moved into view (e.g. dropping an off-screen character) sometimes only appeared after panning
 -   Stats recorded while an export was running, or after a failed export chunk, were never exported

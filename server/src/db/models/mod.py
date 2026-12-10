@@ -1,3 +1,4 @@
+import json
 from datetime import date
 from typing import cast
 
@@ -20,7 +21,9 @@ class Mod(BaseDbModel):
     description = cast(str, TextField())
     short_description = cast(str, TextField())
 
-    api_schema = cast(str, TextField())
+    mod_api = cast(str | None, TextField(null=True))
+    # JSON object of mod tag to version range
+    dependency_ranges = cast(str, TextField(default="{}"))
 
     first_uploaded_at = cast(date, DateField())
     first_uploaded_by = cast(
@@ -39,7 +42,8 @@ class Mod(BaseDbModel):
 
     def as_pydantic(self):
         return ApiModMeta(
-            apiSchema=self.api_schema,
+            modApi=self.mod_api,
+            dependencies=json.loads(self.dependency_ranges),
             tag=self.tag,
             name=self.name,
             version=self.version,

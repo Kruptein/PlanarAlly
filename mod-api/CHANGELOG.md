@@ -1,5 +1,7 @@
 ## Unreleased
 
+## [0.8.0]
+
 ### Added
 - `systems.initiative` and `systemsState.initiative`, with the `InitiativeData`, `InitiativeEffect`, `InitiativeSort` and `InitiativeEffectUpdateTiming` types
 - `ui.characters.registerContextMenuEntry` to add entries to a character's context menu in the characters list, with the `CharacterMenuTarget` type

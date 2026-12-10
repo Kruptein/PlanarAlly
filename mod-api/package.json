@@ -1,38 +1,38 @@
 {
-    "name": "@planarally/mod-api",
-    "version": "0.7.0",
-    "description": "Types and helpers for PlanarAlly mods.",
-    "license": "MIT",
-    "type": "module",
-    "scripts": {
-        "build": "tsc -p tsconfig.json"
+  "name": "@planarally/mod-api",
+  "version": "0.8.0",
+  "description": "Types and helpers for PlanarAlly mods.",
+  "license": "MIT",
+  "files": [
+    "dist"
+  ],
+  "type": "module",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
     },
-    "files": [
-        "dist"
-    ],
-    "types": "./dist/index.d.ts",
-    "exports": {
-        ".": {
-            "types": "./dist/index.d.ts",
-            "import": "./dist/index.js"
-        },
-        "./vite": {
-            "types": "./dist/vite.d.ts",
-            "import": "./dist/vite.js"
-        }
-    },
-    "peerDependencies": {
-        "vite": "^8.0.0",
-        "vue": "^3.5.0"
-    },
-    "peerDependenciesMeta": {
-        "vite": {
-            "optional": true
-        }
-    },
-    "devDependencies": {
-        "@types/node": "^24.0.5",
-        "typescript": "^6.0.3",
-        "vite": "^8.3.8"
+    "./vite": {
+      "types": "./dist/vite.d.ts",
+      "import": "./dist/vite.js"
     }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.5",
+    "typescript": "^6.0.3",
+    "vite": "^8.4.2"
+  },
+  "peerDependencies": {
+    "vite": "^8.0.0",
+    "vue": "^3.5.0"
+  },
+  "peerDependenciesMeta": {
+    "vite": {
+      "optional": true
+    }
+  }
 }

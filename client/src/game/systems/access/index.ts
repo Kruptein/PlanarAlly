@@ -140,10 +140,10 @@ class AccessSystem implements ShapeSystem<AccessMap | undefined> {
         // If we're not actively filtering tokens, we can assume we want to show them.
         if (gameState.raw.isDm && _access.every((al) => !raw.activeTokenFilters.has(al))) return true;
 
-        // 2. Otherwise check in the active tokens or owned tokens depending on the limitToActiveTokens flag
-        return _access.every(
-            (al) => (limitToActiveTokens ? activeTokens.value : raw.ownedTokens).get(al)?.has(id) ?? false,
-        );
+        // 2. Active tokens are map state, otherwise the shape's settings decide.
+        //    Owned tokens are not used here, as they only include placed shapes.
+        if (limitToActiveTokens) return _access.every((al) => activeTokens.value.get(al)?.has(id) ?? false);
+        return _access.every((al) => this._hasAccessTo(id, al));
     }
 
     // Equivalent to hasAccessTo but for reactive UI operations

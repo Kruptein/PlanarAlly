@@ -20,6 +20,7 @@ import {
     setRoomModEnabled,
     setRoomModForced,
 } from "../../../mods";
+import { HOST_MOD_API_VERSION } from "../../../mods/requirements";
 import {
     sendLinkModToRoom,
     sendReloadDevMods,
@@ -176,6 +177,10 @@ function setEnabled(mod: ApiRoomMod, enabled: boolean): void {
             <component v-else :is="settingsComponent" @close="closeSettings" />
         </teleport>
         <em style="max-width: 40vw; grid-column: span 2">Mods are in an experimental phase. Use at your own risk.</em>
+        <div class="row">
+            <label>Mod API version</label>
+            <div class="actions">{{ HOST_MOD_API_VERSION }}</div>
+        </div>
         <div class="spanrow header">Add new mod</div>
         <div class="row">
             <label>Mod file (.pam):</label>

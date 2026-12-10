@@ -35,6 +35,7 @@ tech changes will usually be stripped from release notes for the public
 -   [mods] Mods can provide an api to other mods with `provideApi`, which other mods can access with `getModApi`
 -   [mods] `mod.toml` can declare the mod-api versions a mod works with (`modApi = "^0.8.0"`) and the mods it depends on (`[dependencies]`, e.g. `"planarally.srd-5-1" = "^0.2.0"`). Mods load and initialise after their dependencies, mods with unmet requirements are not loaded, and mods are unloaded when a dependency is disabled or replaced by an incompatible version
 -   [mods/DM] The mod list shows why a mod is not loaded, with a "Load anyway" option to force load it
+-   [mods/DM] Add the current mod API version to the mod settings UI
 
 ### Changed
 

@@ -43,11 +43,16 @@ class CharacterSystem implements System {
     }
 
     removeCharacter(characterId: CharacterId): void {
-        if ($.activeCharacterId === characterId) $.activeCharacterId = undefined;
         const shape = this.getShape(characterId);
         if (shape) {
             shape.character = undefined;
         }
+        this.forgetCharacter(characterId);
+    }
+
+    // The character still exists, but this client can no longer access it
+    forgetCharacter(characterId: CharacterId): void {
+        if ($.activeCharacterId === characterId) $.activeCharacterId = undefined;
         $.characters.delete(characterId);
     }
 

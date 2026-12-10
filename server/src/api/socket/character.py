@@ -23,6 +23,17 @@ async def send_character_update(pr: PlayerRoom, character: Character):
             await _send_game("Character.Updated", data, room=psid)
 
 
+async def send_character_access(character: Character):
+    """Add or drop the character for every client in the room, after the access to its shape changed."""
+    shape = character.shape
+    data = character.as_pydantic()
+    for psid, ppr in game_state.get_t(room=character.campaign):
+        if has_ownership(shape, ppr, edit=True):
+            await _send_game("Character.Created", data, room=psid)
+        else:
+            await _send_game("Character.Unavailable", character.id, room=psid)
+
+
 @sio.on("Character.Create", namespace=GAME_NS)
 @auth.login_required(app, sio, "game")
 async def create_character(sid: str, raw_data: Any):

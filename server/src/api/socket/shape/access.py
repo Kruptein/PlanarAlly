@@ -12,6 +12,7 @@ from ....models.role import Role
 from ....state.game import game_state
 from ...helpers import _send_game
 from ...models.shape.owner import ApiDefaultShapeOwner, ApiDeleteShapeOwner, ApiShapeOwner
+from ..character import send_character_access
 from ..constants import GAME_NS
 from ..shape_subscriptions import get_shape_rooms, send_shape_refresh, send_unavailable_to_subscribers
 
@@ -53,6 +54,8 @@ async def add_shape_owner(sid: str, raw_data: Any):
     await _send_game("Shape.Owner.Add", data, room=get_shape_rooms(shape), skip_sid=sid)
     if not (shape.default_vision_access or shape.default_edit_access):
         await send_shape_refresh(shape, player=target_user)
+    if character := shape.character:
+        await send_character_access(character)
 
 
 @sio.on("Shape.Owner.Update", namespace=GAME_NS)
@@ -95,6 +98,8 @@ async def update_shape_owner(sid: str, raw_data: Any):
     # Ensure the target player has an updated view of the shape due to access changes
     await send_shape_refresh(shape, player=target_user)
     await send_unavailable_to_subscribers(shape)
+    if character := shape.character:
+        await send_character_access(character)
 
 
 @sio.on("Shape.Owner.Delete", namespace=GAME_NS)
@@ -131,6 +136,8 @@ async def delete_shape_owner(sid: str, raw_data: Any):
     # Ensure the target player has an updated view of the shape due to access changes
     await send_shape_refresh(shape, player=target_user)
     await send_unavailable_to_subscribers(shape)
+    if character := shape.character:
+        await send_character_access(character)
 
 
 @sio.on("Shape.Owner.Default.Update", namespace=GAME_NS)
@@ -160,3 +167,5 @@ async def update_default_shape_owner(sid: str, raw_data: Any):
     # so there is no use in sending those separately
     await send_shape_refresh(shape, skip_sid=sid)
     await send_unavailable_to_subscribers(shape)
+    if character := shape.character:
+        await send_character_access(character)

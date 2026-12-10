@@ -19,6 +19,10 @@ socket.on("Character.Removed", (charId: CharacterId) => {
     characterSystem.removeCharacter(charId);
 });
 
+socket.on("Character.Unavailable", (charId: CharacterId) => {
+    characterSystem.forgetCharacter(charId);
+});
+
 socket.on("Character.Updated", (char: ApiCharacter) => {
     characterSystem.updateCharacter(char);
 });

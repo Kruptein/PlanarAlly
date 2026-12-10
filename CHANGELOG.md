@@ -122,6 +122,7 @@ tech changes will usually be stripped from release notes for the public
 -   Note shape filter showed an id after switching location
 -   Note shape filter listed shapes of notes you have no access to
 -   Vision tool was shown in cases where less than 2 owned tokens had vision access
+-   The character list didn't update when access to a character's shape changed (e.g. adding or removing an owner or changing default access) until reloading
 
 ## [2026.2]
 

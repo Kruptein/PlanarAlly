@@ -19,7 +19,7 @@ from typing import TYPE_CHECKING
 
 import aiohttp
 
-from ..utils import get_asset_hash_subpath
+from ..utils import get_asset_hash_subpath, validate_asset_file_hash
 from .base import StorageBackend
 
 if TYPE_CHECKING:
@@ -225,6 +225,7 @@ class S3StorageBackend(StorageBackend):
             return resp.read()
 
     def get_key(self, file_hash: str, suffix: str | None = None) -> str:
+        validate_asset_file_hash(file_hash)
         sub = str(get_asset_hash_subpath(file_hash))
         if suffix:
             sub = f"{sub}{suffix}"

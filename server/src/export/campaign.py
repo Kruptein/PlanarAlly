@@ -1,4 +1,5 @@
 import asyncio
+import hashlib
 import os
 import secrets
 import shutil
@@ -61,7 +62,7 @@ from ..logs import logger
 from ..save import SAVE_VERSION, upgrade_save
 from ..state.dashboard import dashboard_state
 from ..storage import get_storage
-from ..utils import SAVE_PATH, TEMP_DIR, get_asset_hash_subpath
+from ..utils import SAVE_PATH, TEMP_DIR, get_asset_hash_subpath, validate_asset_file_hash
 
 
 async def export_campaign(
@@ -374,12 +375,9 @@ class CampaignImporter:
                 if member.name.startswith("assets/"):
                     filehash = member.name.split("/")[-1]
 
-                    # check if hash is a valid hexstring
                     try:
-                        int(filehash, 16)
+                        validate_asset_file_hash(filehash)
                     except ValueError:
-                        continue
-                    if len(filehash) % 2 != 0:
                         continue
 
                     full_hash_name = get_asset_hash_subpath(filehash)
@@ -412,7 +410,13 @@ class CampaignImporter:
                     if f is None:
                         continue
                     filehash = member.name.split("/")[-1]
-                    storage.store_sync(filehash, f.read())
+                    data = f.read()
+                    if hashlib.sha1(data).hexdigest() != filehash:
+                        logger.warning(f"Skipping imported asset {filehash}: content hash mismatch")
+                        continue
+                    if storage.exists_sync(filehash):
+                        continue
+                    storage.store_sync(filehash, data)
 
     def import_users(self, room: Room):
         # Different modes should be available
@@ -472,6 +476,10 @@ class CampaignMigrator:
 
             asset_data = model_to_dict(asset, recurse=False)
             del asset_data["id"]
+
+            # The hash comes from an (untrusted) imported save file and is used
+            # as a filesystem path, so it must be a valid sha1 hex digest.
+            validate_asset_file_hash(asset_data["file_hash"])
 
         with self.to_db.bind_ctx([Asset]):
             asset = Asset.get_or_none(file_hash=asset_data["file_hash"])

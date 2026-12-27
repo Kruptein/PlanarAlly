@@ -1,10 +1,11 @@
 import type { LocalId } from "../../../core/id";
 import { getShape } from "../../id";
 import { TriangulationTarget, visionState } from "../../vision/state";
-import { floorState } from "../floors/state";
 
 export function checkVisionSources(id: LocalId, blocksVision: boolean, recalculate = true): boolean {
-    const floor = getShape(id)?.floorId ?? floorState.currentFloor.value!.id;
+    // Shapes that are not placed get their blockers when they're added to a layer
+    const floor = getShape(id)?.floorId;
+    if (floor === undefined) return false;
 
     let alteredVision = false;
     const visionBlockers = visionState.getBlockers(TriangulationTarget.VISION, floor);

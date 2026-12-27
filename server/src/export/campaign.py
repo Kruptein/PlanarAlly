@@ -1,4 +1,5 @@
 import asyncio
+import hashlib
 import os
 import secrets
 import shutil
@@ -26,10 +27,10 @@ from ..db.models.aura import Aura
 from ..db.models.character import Character
 from ..db.models.circle import Circle
 from ..db.models.circular_token import CircularToken
-from ..db.models.font_awesome import FontAwesome
 from ..db.models.constants import Constants
 from ..db.models.data_block import DataBlock
 from ..db.models.floor import Floor
+from ..db.models.font_awesome import FontAwesome
 from ..db.models.group import Group
 from ..db.models.initiative import Initiative
 from ..db.models.layer import Layer
@@ -61,7 +62,7 @@ from ..logs import logger
 from ..save import SAVE_VERSION, upgrade_save
 from ..state.dashboard import dashboard_state
 from ..storage import get_storage
-from ..utils import SAVE_PATH, TEMP_DIR, get_asset_hash_subpath
+from ..utils import SAVE_PATH, TEMP_DIR, get_asset_hash_subpath, validate_asset_file_hash
 
 
 async def export_campaign(
@@ -148,7 +149,7 @@ def __import_campaign(
 
 def send_status(
     loop: asyncio.AbstractEventLoop | None,
-    mode: Literal["export"] | Literal["import"],
+    mode: Literal["export", "import"],
     sid: str | None,
     status: str,
 ):
@@ -174,7 +175,7 @@ class CampaignExporter:
         loop: asyncio.AbstractEventLoop | None = None,
     ) -> None:
         self.filename = name
-        self.copy_name = TEMP_DIR / f"PA-temp-{str(uuid.uuid4())}.sqlite"
+        self.copy_name = TEMP_DIR / f"PA-temp-{uuid.uuid4()!s}.sqlite"
         self.sid = sid
         self.loop = loop
 
@@ -187,11 +188,10 @@ class CampaignExporter:
             self.export_users(room)
             send_status(self.loop, "export", self.sid, "    > Exporting room info")
             self.migrator.migrate_room(room, room.name)
-            send_status(self.loop, "export", self.sid, "    > Exporting characters")
-            self.migrator.migrate_characters(room)
             send_status(self.loop, "export", self.sid, "    > Exporting locations")
             self.migrator.migrate_locations(room)
-            self.migrator.migrate_character_shapes()
+            send_status(self.loop, "export", self.sid, "    > Exporting characters")
+            self.migrator.migrate_characters(room)
             send_status(self.loop, "export", self.sid, "    > Exporting player info")
             self.migrator.migrate_players(room)
             send_status(self.loop, "export", self.sid, "    > Exporting notes")
@@ -254,11 +254,11 @@ class CampaignExporter:
             write_mode = "w:gz"
 
         with tarfile.open(tarpath, write_mode) as tar:
-            tar.addfile(sqlite_info, open(self.sqlite_path, "rb"))
+            tar.addfile(sqlite_info, open(self.sqlite_path, "rb"))  # noqa: SIM115
             tar.addfile(assets_dir_info)
 
             storage = get_storage()
-            for asset_id in self.migrator._asset_mapping.keys():
+            for asset_id in self.migrator._asset_mapping:
                 asset: Asset = Asset[asset_id]
                 if not asset.file_hash:
                     continue
@@ -272,7 +272,7 @@ class CampaignExporter:
                     info.mtime = time()  # type: ignore
                     info.mode = 0o755
                     tar.addfile(info, BytesIO(data))
-                except Exception:
+                except Exception:  # noqa: S110
                     pass
 
         self.migrator.from_db.close()
@@ -331,7 +331,7 @@ class CampaignImporter:
 
         with self.target_db.bind_ctx([Room]):
             if Room.get_or_none(name=new_room_name, creator=user):
-                raise Exception("Room with that name already exists")
+                raise Exception("Room with that name already exists")  # noqa: TRY002
 
         try:
             for room in self.migrator.rooms:
@@ -340,20 +340,19 @@ class CampaignImporter:
                 self.import_users(room)
                 send_status(self.loop, "import", self.sid, "    > Importing room info")
                 self.migrator.migrate_room(room, new_room_name)
-                send_status(self.loop, "import", self.sid, "    > Importing characters")
-                self.migrator.migrate_characters(room)
                 send_status(self.loop, "import", self.sid, "    > Importing locations")
                 self.migrator.migrate_locations(room)
-                self.migrator.migrate_character_shapes()
+                send_status(self.loop, "import", self.sid, "    > Importing characters")
+                self.migrator.migrate_characters(room)
                 send_status(self.loop, "import", self.sid, "    > Importing player info")
                 self.migrator.migrate_players(room)
                 send_status(self.loop, "import", self.sid, "    > Importing notes")
                 self.migrator.migrate_notes(room)
             print("Completed campaign import")
-        except Exception as e:
+        except Exception:
             if r := Room.get_or_none(name=new_room_name, creator=user):
                 r.delete_instance(True)
-            raise e
+            raise
         finally:
             self.db.close()
 
@@ -376,12 +375,9 @@ class CampaignImporter:
                 if member.name.startswith("assets/"):
                     filehash = member.name.split("/")[-1]
 
-                    # check if hash is a valid hexstring
                     try:
-                        int(filehash, 16)
+                        validate_asset_file_hash(filehash)
                     except ValueError:
-                        continue
-                    if len(filehash) % 2 != 0:
                         continue
 
                     full_hash_name = get_asset_hash_subpath(filehash)
@@ -396,7 +392,7 @@ class CampaignImporter:
                 elif member.name.endswith(".sqlite") and "/" not in member.name:
                     sqlite_f = tar.extractfile(member)
                     if sqlite_f is None:
-                        raise Exception("Faulty sqlite file")
+                        raise Exception("Faulty sqlite file")  # noqa: TRY002
                     with open(TEMP_DIR / f"import-{member.name}", "wb") as f:
                         f.write(sqlite_f.read())
                     self.db = open_db(TEMP_DIR / f"import-{member.name}")
@@ -414,7 +410,13 @@ class CampaignImporter:
                     if f is None:
                         continue
                     filehash = member.name.split("/")[-1]
-                    storage.store_sync(filehash, f.read())
+                    data = f.read()
+                    if hashlib.sha1(data).hexdigest() != filehash:
+                        logger.warning(f"Skipping imported asset {filehash}: content hash mismatch")
+                        continue
+                    if storage.exists_sync(filehash):
+                        continue
+                    storage.store_sync(filehash, data)
 
     def import_users(self, room: Room):
         # Different modes should be available
@@ -432,14 +434,14 @@ class CampaignImporter:
 class CampaignMigrator:
     def __init__(
         self,
-        mode: Literal["export"] | Literal["import"],
+        mode: Literal["export", "import"],
         from_db: SqliteExtDatabase,
         to_db: SqliteExtDatabase,
         rooms: list[Room] | None = None,
         sid: str | None = None,
         loop: asyncio.AbstractEventLoop | None = None,
     ) -> None:
-        self.mode: Literal["export"] | Literal["import"] = mode
+        self.mode: Literal["export", "import"] = mode
         self.from_db = from_db
         self.to_db = to_db
         self.rooms = rooms if rooms else self.__rooms
@@ -449,7 +451,6 @@ class CampaignMigrator:
         self._asset_mapping: dict[int, int] = {}
         self._asset_entry_mapping: dict[int, int] = {}
         self.aura_mapping: dict[UUID, UUID] = {}
-        self.character_mapping: dict[int, int] = {}
         self._group_mapping: dict[UUID, UUID] = {}
         self.layer_mapping: dict[int, int] = {}
         self.location_mapping: dict[int, int] = {}
@@ -475,6 +476,10 @@ class CampaignMigrator:
 
             asset_data = model_to_dict(asset, recurse=False)
             del asset_data["id"]
+
+            # The hash comes from an (untrusted) imported save file and is used
+            # as a filesystem path, so it must be a valid sha1 hex digest.
+            validate_asset_file_hash(asset_data["file_hash"])
 
         with self.to_db.bind_ctx([Asset]):
             asset = Asset.get_or_none(file_hash=asset_data["file_hash"])
@@ -544,31 +549,17 @@ class CampaignMigrator:
                 with self.to_db.bind_ctx([DataBlock, RoomDataBlock]):
                     RoomDataBlock.create(**data_block_data)
 
+    # This has to run after the locations are migrated,
+    # character shapes that are not on a layer are only migrated here
     def migrate_characters(self, room: Room):
         with self.from_db.bind_ctx([Character]):
             for character in Character.filter(campaign=room):
-                character_data = model_to_dict(character, recurse=False)
-
-                del character_data["id"]
-                character_data["owner"] = self.user_mapping.get(character_data["owner"])
-                character_data["asset"] = self.migrate_asset(character_data["asset"])
-
-                if character_data["campaign"]:
-                    character_data["campaign"] = self.room_mapping[room.id]
+                self.migrate_shape(character.shape_id)
+                if character.shape_id not in self._shape_mapping:
+                    continue
 
                 with self.to_db.bind_ctx([Character]):
-                    c = Character.create(**character_data)
-                    self.character_mapping[character.id] = c.id
-
-    # Shapes are only migrated if they were associated with a layer so far
-    # This function ensures that shapes _not_ associated with a layer,
-    # but associated with a character that is related to the campaign
-    # are also migrated
-    def migrate_character_shapes(self):
-        for character_id in self.character_mapping:
-            with self.from_db.bind_ctx([Shape]):
-                for shape in Shape.filter(character=character_id):
-                    self.migrate_shape(shape.uuid)
+                    Character.create(shape=self._shape_mapping[character.shape_id], campaign=self.room_mapping[room.id])
 
     def migrate_locations(self, room: Room):
         with self.from_db.bind_ctx([Location, LocationOptions]):
@@ -649,9 +640,6 @@ class CampaignMigrator:
                     shape_data["layer"] = None
             if shape_data["group"]:
                 shape_data["group"] = self.migrate_group(shape_data["group"])
-            if shape_data["character"]:
-                shape_data["character"] = self.character_mapping[shape_data["character"]]
-
             with self.to_db.bind_ctx([Shape]):
                 Shape.create(**shape_data)
 

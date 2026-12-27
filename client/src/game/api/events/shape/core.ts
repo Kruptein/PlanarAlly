@@ -19,7 +19,6 @@ import { accessSystem } from "../../../systems/access";
 import { floorSystem } from "../../../systems/floors";
 import { selectedSystem } from "../../../systems/selected";
 import { addShape, moveFloor, moveLayer } from "../../../temp";
-import { initiativeStore } from "../../../ui/initiative/state";
 import { socket } from "../../socket";
 
 socket.on("Shape.Set", async (data: ApiShapeWithLayer) => {
@@ -34,10 +33,11 @@ socket.on("Shape.Set", async (data: ApiShapeWithLayer) => {
         isActive = activeShapeStore.state.id === old.id;
         deps = old.dependentShapes;
         old.removeDependentShapes({ dropShapeId: false });
+        // A leased shape stays loaded, it's updated with the new data when it's added again
         old.layer?.removeShape(old, { sync: SyncMode.NO_SYNC, recalculate: true, dropShapeId: true });
     }
     const floorId = floorSystem.getFloor({ name: floor })!.id;
-    const shape = addShape(await loadFromServer(apiShape, floorId, layer), SyncMode.NO_SYNC, "load", deps);
+    const shape = addShape(await loadFromServer(apiShape, { floor: floorId, layer }), SyncMode.NO_SYNC, "load", deps);
 
     if (shape && isActive) {
         selectedSystem.push(shape.id);
@@ -48,23 +48,20 @@ socket.on("Shape.Set", async (data: ApiShapeWithLayer) => {
 
 socket.on("Shape.Add", async (data: ApiShapeWithLayer) => {
     const floorId = floorSystem.getFloor({ name: data.floor })!.id;
-    addShape(await loadFromServer(data.shape, floorId, data.layer), SyncMode.NO_SYNC, "load");
-    initiativeStore._forceUpdate();
+    addShape(await loadFromServer(data.shape, { floor: floorId, layer: data.layer }), SyncMode.NO_SYNC, "load");
 });
 
 socket.on("Shapes.Add", async (shapes: ApiShapeWithLayer[]) => {
     for (const data of shapes) {
         const floorId = floorSystem.getFloor({ name: data.floor })!.id;
         // oxlint-disable-next-line no-await-in-loop
-        addShape(await loadFromServer(data.shape, floorId, data.layer), SyncMode.NO_SYNC, "load");
+        addShape(await loadFromServer(data.shape, { floor: floorId, layer: data.layer }), SyncMode.NO_SYNC, "load");
     }
-    initiativeStore._forceUpdate();
 });
 
 socket.on("Shapes.Remove", (shapeIds: GlobalId[]) => {
     const shapes = shapeIds.map((s) => getShapeFromGlobal(s)!).filter((s) => s !== undefined);
     deleteShapes(shapes, SyncMode.NO_SYNC);
-    initiativeStore._forceUpdate();
 });
 
 socket.on("Shapes.Position.Update", (data: ShapePositionUpdate[]) => {

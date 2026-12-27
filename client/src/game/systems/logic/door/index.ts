@@ -5,8 +5,8 @@ import { baseAdjust } from "../../../../core/http";
 import type { LocalId } from "../../../../core/id";
 import { FULL_SYNC } from "../../../../core/models/types";
 import type { Sync } from "../../../../core/models/types";
-import { registerSystem } from "../../../../core/systems";
-import type { ShapeSystem, SystemInformMode } from "../../../../core/systems/models";
+import { clearExcept, registerSystem } from "../../../../core/systems";
+import type { ShapeSystem, SystemClearReason, SystemInformMode } from "../../../../core/systems/models";
 import { Colour, registerColour } from "../../../colour";
 import { getGlobalId } from "../../../id";
 import type { ServerShapeOptions } from "../../../models/shapes";
@@ -51,10 +51,10 @@ class DoorSystem implements ShapeSystem<{ enabled: boolean; options?: DoorOption
 
     // CORE
 
-    clear(): void {
+    clear(_reason: SystemClearReason, kept: ReadonlySet<LocalId>): void {
         dropState();
-        mutable.enabled.clear();
-        mutable.data.clear();
+        clearExcept(mutable.enabled, kept);
+        clearExcept(mutable.data, kept);
     }
 
     drop(id: LocalId): void {

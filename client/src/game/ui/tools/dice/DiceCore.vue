@@ -1,31 +1,39 @@
 <script setup lang="ts">
 import { type Part, type RollResult } from "@planarally/dice/core";
 import { DxConfig, DxSegmentType } from "@planarally/dice/systems/dx";
-import { type DeepReadonly, computed, nextTick, ref, watch } from "vue";
+import { type DeepReadonly, computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
+import { useToast } from "vue-toastification";
 
-import type { DiceRollResult } from "../../../../apiTypes";
 import ClickGroup from "../../../../core/components/ClickGroup.vue";
 import { arrToToggleGroup } from "../../../../core/components/toggleGroup";
 import ToggleGroup from "../../../../core/components/ToggleGroup.vue";
-import { convertVariables } from "../../../systems/customData/utils";
 import { diceSystem } from "../../../systems/dice";
 import { DxHelper } from "../../../systems/dice/dx";
-import { diceState } from "../../../systems/dice/state";
+import { dice3dOptions, diceState, shareResultOptions } from "../../../systems/dice/state";
 import { diceTool } from "../../../tools/variants/dice";
 
 import DiceRollInput from "./DiceRollInput.vue";
 
 const { t } = useI18n();
+const toast = useToast();
 
 // const limitOperatorOptionNames = [t('game.ui.tools.DiceTool.limit_operator_options.keep'), t('game.ui.tools.DiceTool.limit_operator_options.drop'), t('game.ui.tools.DiceTool.limit_operator_options.min'), t('game.ui.tools.DiceTool.limit_operator_options.max')]
 // const selectorOptionNames = ["=", ">", "<", t('game.ui.tools.DiceTool.selection_option_names.highest'), t('game.ui.tools.DiceTool.selection_option_names.lowest')]
 
-const dice3dOptions = ["off", "on", "box"] as const;
-const dice3dSetting = ref<(typeof dice3dOptions)[number]>("off");
+const dice3dSetting = computed({
+    get: () => diceState.reactive.dice3d,
+    set: (value) => {
+        diceState.mutableReactive.dice3d = value;
+    },
+});
 
-const shareResultOptions = ["all", "dm", "none"] as const;
-const shareResult = ref<(typeof shareResultOptions)[number]>("all");
+const shareResult = computed({
+    get: () => diceState.reactive.shareResult,
+    set: (value) => {
+        diceState.mutableReactive.shareResult = value;
+    },
+});
 
 const breakdownDetailOptions = ["detailed", "simple"] as const;
 const breakdownDetailOptionHistory = ref<(typeof breakdownDetailOptions)[number]>(
@@ -66,9 +74,17 @@ const translationMapping = {
 const showOptionsSubmenu = ref(false);
 const awaitingRoll = ref(false);
 const awaiting3dLoad = ref(false);
-const lastRoll = ref<RollResult<Part>>({
+const emptyRoll: RollResult<Part> = {
     result: "-",
     parts: [{ input: undefined, shortResult: t("game.ui.tools.DiceTool.empty_history") }],
+};
+const lastRoll = computed(() => diceState.reactive.lastRoll ?? emptyRoll);
+
+onMounted(() => {
+    diceSystem.setBoxCanvas(canvasElement.value ?? undefined);
+});
+onBeforeUnmount(() => {
+    diceSystem.setBoxCanvas(undefined);
 });
 
 const literalOptions = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", ...DxConfig.symbolOptions] as const;
@@ -167,7 +183,14 @@ function populateInputFromHistoryRoll(rollResult: DeepReadonly<RollResult<Part>>
 function populateInputFromHistoryIndex(index: number): void {
     const historyItem = diceState.reactive.history[index];
     if (historyItem === null || historyItem === undefined) return;
-    populateInputFromHistoryRoll(historyItem.roll);
+    if (historyItem.rawInput !== undefined) diceSystem.setInput(historyItem.rawInput);
+    else populateInputFromHistoryRoll(historyItem.roll);
+}
+
+function rerollPrevious(): void {
+    const lastRollInput = diceState.reactive.lastRollInput;
+    if (lastRollInput !== undefined) diceSystem.setInput(lastRollInput);
+    else populateInputFromHistoryRoll(lastRoll.value);
 }
 
 async function roll(): Promise<void> {
@@ -177,11 +200,14 @@ async function roll(): Promise<void> {
     clear();
     awaitingRoll.value = true;
 
-    lastRoll.value = await diceTool.roll(
-        convertVariables(content),
-        dice3dSetting.value !== "off",
-        shareResult.value.toLowerCase() as DiceRollResult["shareWith"],
-    );
+    try {
+        await diceTool.roll(content);
+    } catch (error) {
+        awaitingRoll.value = false;
+        diceSystem.setInput(content);
+        toast.error(error instanceof Error ? error.message : String(error));
+        return;
+    }
 
     // These lines are required to make sure that the transition for lastroll-results plays,
     // This covers the case of multiple 3D dice rolls awaiting results simultaneously. When one
@@ -259,7 +285,10 @@ async function roll(): Promise<void> {
                     <!--Make scrollbar conform to border-radius-->
                     <div id="dice-history">
                         <div
-                            v-for="[i, { name, roll: historyRoll, player }] of diceState.reactive.history.entries()"
+                            v-for="[
+                                i,
+                                { input, resolved, roll: historyRoll, player },
+                            ] of diceState.reactive.history.entries()"
                             :key="i"
                             class="dice-history-entry-wrapper"
                         >
@@ -270,7 +299,10 @@ async function roll(): Promise<void> {
                                 @click="showHistoryBreakdownFor = showHistoryBreakdownFor === i ? null : i"
                             >
                                 <div class="history-grid-user">{{ player }}</div>
-                                <div class="history-grid-input">{{ name }}</div>
+                                <div class="history-grid-input">
+                                    {{ input }}
+                                    <div v-if="resolved !== undefined" class="history-resolved">= {{ resolved }}</div>
+                                </div>
                                 <div class="history-grid-result">{{ historyRoll.result }}</div>
                                 <div class="toggle-chevron">
                                     <font-awesome-icon
@@ -443,7 +475,7 @@ async function roll(): Promise<void> {
                 class="svg-button"
                 icon="rotate-left"
                 :title="t('game.ui.tools.DiceTool.reroll_previous_title')"
-                @click="lastRoll.result === '-' ? {} : populateInputFromHistoryRoll(lastRoll)"
+                @click="lastRoll.result === '-' ? {} : rerollPrevious()"
             />
         </div>
         <div id="buttons">
@@ -767,6 +799,11 @@ async function roll(): Promise<void> {
 
                     > .history-grid-input {
                         white-space: break-spaces;
+
+                        > .history-resolved {
+                            font-size: 85%;
+                            opacity: 0.7;
+                        }
                     }
 
                     > .history-grid-result {

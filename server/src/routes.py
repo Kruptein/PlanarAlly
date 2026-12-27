@@ -29,7 +29,7 @@ def __replace_config_data(data: bytes) -> bytes:
 
 async def root(request):
     template = "index.html"
-    with open(FILE_DIR / "templates" / template, "rb") as f:
+    with open(FILE_DIR / "templates" / template, "rb") as f:  # noqa: ASYNC230
         data = __replace_config_data(f.read())
         return web.Response(body=data, content_type="text/html")
 
@@ -38,9 +38,11 @@ async def root_dev(request):
     port = 8080
     target_url = f"http://localhost:{port}{request.rel_url}"
     data = await request.read()
-    async with aiohttp.ClientSession() as client:
-        async with client.get(target_url, headers=request.headers, data=data) as response:
-            raw = __replace_config_data(await response.read())
+    async with (
+        aiohttp.ClientSession() as client,
+        client.get(target_url, headers=request.headers, data=data) as response,
+    ):
+        raw = __replace_config_data(await response.read())
     return web.Response(body=raw, status=response.status, headers=response.headers)
 
 
@@ -49,6 +51,7 @@ async def root_dev(request):
 storage = get_storage()
 if isinstance(storage, LocalStorageBackend):
     main_app.router.add_static(f"{subpath}/static/assets", storage.assets_dir)
+main_app.router.add_get(f"{subpath}/static/mods-dev/{{tag}}/{{filepath:.+}}", mods.serve_dev)
 main_app.router.add_static(f"{subpath}/static", STATIC_DIR)
 main_app.router.add_get(f"{subpath}/api/auth", auth.is_authed)
 main_app.router.add_post(f"{subpath}/api/users/email", users.set_email)
@@ -71,7 +74,6 @@ main_app.router.add_post(f"{subpath}/api/rooms/import/{{name}}", rooms.import_in
 main_app.router.add_post(f"{subpath}/api/rooms/import/{{name}}/{{chunk}}", rooms.import_chunk)
 main_app.router.add_post(f"{subpath}/api/invite", http.claim_invite)
 main_app.router.add_get(f"{subpath}/api/version", version.get_version)
-main_app.router.add_get(f"{subpath}/api/changelog", version.get_changelog)
 main_app.router.add_get(f"{subpath}/api/notifications", notifications.collect)
 main_app.router.add_post(f"{subpath}/api/mod/upload", mods.upload)
 

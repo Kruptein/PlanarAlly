@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from ..utils import get_asset_hash_subpath
+from ..utils import get_asset_hash_subpath, validate_asset_file_hash
 from .base import StorageBackend
 
 
@@ -12,6 +12,8 @@ class LocalStorageBackend(StorageBackend):
         self.assets_dir.mkdir(parents=True, exist_ok=True)
 
     def _path(self, file_hash: str, suffix: str | None = None) -> Path:
+        # A valid sha1 hex hash only yields hex path segments, so it can never escape assets_dir.
+        validate_asset_file_hash(file_hash)
         sub = get_asset_hash_subpath(file_hash)
         if suffix:
             return self.assets_dir / f"{sub}{suffix}"

@@ -16,6 +16,7 @@ class ModRoom(BaseDbModel):
         ForeignKeyField(Room, backref="mods_room", on_delete="CASCADE"),
     )
     enabled = cast(bool, BooleanField(default=True))
+    forced = cast(bool, BooleanField(default=False))
 
     def __repr__(self):
         return f"<ModR {self.mod.tag}-{self.mod.version} - {self.room.name}>"

@@ -1,6 +1,6 @@
 from typing import Any
 
-from ... import auth
+from ... import auth, stats
 from ...api.socket.constants import GAME_NS
 from ...app import app, sio
 from ...db.db import db
@@ -13,7 +13,7 @@ from ...models.role import Role
 from ...state.game import game_state
 from ..helpers import _send_game
 from ..models.client import ClientMove, ClientPosition, ClientViewport, TempClientPosition, Viewport
-from ..models.client.activeLayer import ClientActiveLayerSet
+from ..models.client.active_layer import ClientActiveLayerSet
 from ..models.client.offset import ClientOffsetSet
 from ..models.helpers import missing_to_none
 
@@ -147,3 +147,15 @@ async def set_offset(sid: str, raw_data: Any):
         room=pr.active_location.get_path(),
         skip_sid=sid,
     )
+
+
+@sio.on("Client.Idle", namespace=GAME_NS)
+@auth.login_required(app, sio, "game")
+async def set_idle(sid: str):
+    stats.events.player_idle(sid)
+
+
+@sio.on("Client.Active", namespace=GAME_NS)
+@auth.login_required(app, sio, "game")
+async def set_active(sid: str):
+    stats.events.player_active(sid)

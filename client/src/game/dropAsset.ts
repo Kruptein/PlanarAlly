@@ -13,7 +13,7 @@ import { coreStore } from "../store/core";
 
 import { requestAssetTemplates } from "./api/emits/asset";
 import { fetchFullShape, sendShapesMove } from "./api/emits/shape/core";
-import { getLocalId, getShape } from "./id";
+import { getPlacedId, getShape } from "./id";
 import { moveShapes } from "./operations/movement";
 import { loadFromServer } from "./shapes/transformations";
 import { Asset } from "./shapes/variants/asset";
@@ -75,11 +75,11 @@ export async function handleDropEvent(event: DragEvent): Promise<void> {
 
 async function dropHelper(assetInfo: DropAssetInfo, location: GlobalPoint): Promise<void> {
     if ("characterId" in assetInfo) {
-        const character = characterState.readonly.characters.get(assetInfo.characterId);
+        const character = characterState.raw.characters.get(assetInfo.characterId);
         if (character === undefined) {
             throw new Error("Unknown character ID encountered");
         }
-        const shapeId = getLocalId(character.shapeId, false);
+        const shapeId = getPlacedId(character.shapeId);
 
         if (shapeId !== undefined) {
             const shape = getShape(shapeId);
@@ -95,8 +95,9 @@ async function dropHelper(assetInfo: DropAssetInfo, location: GlobalPoint): Prom
                 layer: floorState.currentLayer.value!.name,
                 floor: floorState.currentFloor.value!.name,
                 location: locationSettingsState.raw.activeLocation,
-                x: location.x,
-                y: location.y,
+                // The target is the shape's refpoint (top-left), center it on the drop location like a loaded shape
+                x: location.x - character.width / 2,
+                y: location.y - character.height / 2,
             },
         });
     } else {
@@ -117,7 +118,7 @@ async function loadTemplate(template: AssetTemplateInfo, position: GlobalPoint):
         const { shape } = data;
         await Promise.all(shape.notes.map((note) => noteSystem.loadNote(note)));
         const layer = floorState.currentLayer.value!;
-        const compact = await loadFromServer(shape, layer.floor, layer.name);
+        const compact = await loadFromServer(shape, { floor: layer.floor, layer: layer.name });
         compact.core.x = position.x;
         compact.core.y = position.y;
         compact.systems.notes = shape.notes.map((note) => note.uuid);
@@ -177,36 +178,40 @@ export async function dropAsset(
     const layer = floorState.currentLayer.value!;
 
     return new Promise((resolve) => {
-        image.addEventListener("load", () => {
-            const asset = new Asset(
-                image,
-                position,
-                dimensions?.width ?? l2gz(image.width),
-                dimensions?.height ?? l2gz(image.height),
-                data.assetId,
-                assetHash,
-                { uuid },
-            );
+        image.addEventListener(
+            "load",
+            () => {
+                const asset = new Asset(
+                    image,
+                    position,
+                    dimensions?.width ?? l2gz(image.width),
+                    dimensions?.height ?? l2gz(image.height),
+                    data.assetId,
+                    assetHash,
+                    { uuid },
+                );
 
-            asset.setLayer(layer.floor, layer.name); // set this early to avoid conflicts
+                asset.setLayer(layer.floor, layer.name); // set this early to avoid conflicts
 
-            if (locationSettingsState.raw.useGrid.value) {
-                const gridType = locationSettingsState.raw.gridType.value;
-                asset.refPoint = snapPointToGrid(asset.refPoint, gridType, {
-                    snapDistance: Number.MAX_VALUE,
-                })[0];
-            }
+                if (locationSettingsState.raw.useGrid.value) {
+                    const gridType = locationSettingsState.raw.gridType.value;
+                    asset.refPoint = snapPointToGrid(asset.refPoint, gridType, {
+                        snapDistance: Number.MAX_VALUE,
+                    })[0];
+                }
 
-            accessSystem.addAccess(
-                asset.id,
-                playerSystem.getCurrentPlayer()!.name,
-                { edit: true, movement: true, vision: true },
-                UI_SYNC,
-            );
+                accessSystem.addAccess(
+                    asset.id,
+                    playerSystem.getCurrentPlayer()!.name,
+                    { edit: true, movement: true, vision: true },
+                    UI_SYNC,
+                );
 
-            layer.addShape(asset, SyncMode.FULL_SYNC, InvalidationMode.WITH_LIGHT);
+                layer.addShape(asset, SyncMode.FULL_SYNC, InvalidationMode.WITH_LIGHT);
 
-            resolve(asset);
-        });
+                resolve(asset);
+            },
+            { once: true },
+        );
     });
 }

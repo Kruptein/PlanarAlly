@@ -10,11 +10,11 @@ from ....logs import logger
 from ....models.access import has_ownership
 from ....models.role import Role
 from ....state.game import game_state
-from ....transform.to_api.shape import transform_shape
 from ...helpers import _send_game
-from ...models.shape import ApiShapeWithLayer
 from ...models.shape.owner import ApiDefaultShapeOwner, ApiDeleteShapeOwner, ApiShapeOwner
+from ..character import send_character_access
 from ..constants import GAME_NS
+from ..shape_subscriptions import get_shape_rooms, send_shape_refresh, send_unavailable_to_subscribers
 
 
 @sio.on("Shape.Owner.Add", namespace=GAME_NS)
@@ -26,9 +26,9 @@ async def add_shape_owner(sid: str, raw_data: Any):
 
     try:
         shape = Shape.get(uuid=data.shape)
-    except Shape.DoesNotExist as exc:
+    except Shape.DoesNotExist:
         logger.warning(f"Attempt to add owner to unknown shape by {pr.player.name} [{data.shape}]")
-        raise exc
+        raise
 
     if not has_ownership(shape, pr, edit=True):
         logger.warning(f"{pr.player.name} attempted to change asset ownership of a shape it does not own")
@@ -51,19 +51,11 @@ async def add_shape_owner(sid: str, raw_data: Any):
             movement_access=data.movement_access,
             vision_access=data.vision_access,
         )
-    await _send_game("Shape.Owner.Add", data, room=pr.active_location.get_path(), skip_sid=sid)
-    layer = shape.layer
-    if layer and not (shape.default_vision_access or shape.default_edit_access):
-        for sid, tpr in game_state.get_t(player=target_user, active_location=pr.active_location):
-            await _send_game(
-                "Shape.Set",
-                ApiShapeWithLayer(
-                    shape=transform_shape(shape, tpr),
-                    floor=layer.floor.name,
-                    layer=layer.name,
-                ),
-                room=sid,
-            )
+    await _send_game("Shape.Owner.Add", data, room=get_shape_rooms(shape), skip_sid=sid)
+    if not (shape.default_vision_access or shape.default_edit_access):
+        await send_shape_refresh(shape, player=target_user)
+    if character := shape.character:
+        await send_character_access(character)
 
 
 @sio.on("Shape.Owner.Update", namespace=GAME_NS)
@@ -75,9 +67,9 @@ async def update_shape_owner(sid: str, raw_data: Any):
 
     try:
         shape = Shape.get(uuid=data.shape)
-    except Shape.DoesNotExist as exc:
+    except Shape.DoesNotExist:
         logger.warning(f"Attempt to update owner of unknown shape by {pr.player.name} [{data.shape}]")
-        raise exc
+        raise
 
     if not has_ownership(shape, pr, edit=True):
         logger.warning(f"{pr.player.name} attempted to change asset ownership of a shape it does not own")
@@ -101,23 +93,13 @@ async def update_shape_owner(sid: str, raw_data: Any):
     so.vision_access = data.vision_access
     so.save()
 
-    await _send_game("Shape.Owner.Update", data, room=pr.active_location.get_path(), skip_sid=sid)
-
-    layer = shape.layer
-    if layer is None:
-        return
+    await _send_game("Shape.Owner.Update", data, room=get_shape_rooms(shape), skip_sid=sid)
 
     # Ensure the target player has an updated view of the shape due to access changes
-    for tsid, tpr in game_state.get_t(player=target_user, active_location=pr.active_location):
-        await _send_game(
-            "Shape.Set",
-            ApiShapeWithLayer(
-                shape=transform_shape(shape, tpr),
-                floor=layer.floor.name,
-                layer=layer.name,
-            ),
-            room=tsid,
-        )
+    await send_shape_refresh(shape, player=target_user)
+    await send_unavailable_to_subscribers(shape)
+    if character := shape.character:
+        await send_character_access(character)
 
 
 @sio.on("Shape.Owner.Delete", namespace=GAME_NS)
@@ -129,9 +111,9 @@ async def delete_shape_owner(sid: str, raw_data: Any):
 
     try:
         shape = Shape.get(uuid=data.shape)
-    except Shape.DoesNotExist as exc:
+    except Shape.DoesNotExist:
         logger.warning(f"Attempt to delete owner of unknown shape by {pr.player.name} [{data.shape}]")
-        raise exc
+        raise
 
     if not has_ownership(shape, pr, edit=True):
         logger.warning(f"{pr.player.name} attempted to change asset ownership of a shape it does not own")
@@ -149,23 +131,13 @@ async def delete_shape_owner(sid: str, raw_data: Any):
     except Exception:
         logger.warning(f"Could not delete shape-owner relation by {pr.player.name}")
 
-    await _send_game("Shape.Owner.Delete", data, room=pr.active_location.get_path(), skip_sid=sid)
-
-    layer = shape.layer
-    if layer is None:
-        return
+    await _send_game("Shape.Owner.Delete", data, room=get_shape_rooms(shape), skip_sid=sid)
 
     # Ensure the target player has an updated view of the shape due to access changes
-    for tsid, tpr in game_state.get_t(player=target_user, active_location=pr.active_location):
-        await _send_game(
-            "Shape.Set",
-            ApiShapeWithLayer(
-                shape=transform_shape(shape, tpr),
-                floor=layer.floor.name,
-                layer=layer.name,
-            ),
-            room=tsid,
-        )
+    await send_shape_refresh(shape, player=target_user)
+    await send_unavailable_to_subscribers(shape)
+    if character := shape.character:
+        await send_character_access(character)
 
 
 @sio.on("Shape.Owner.Default.Update", namespace=GAME_NS)
@@ -177,9 +149,9 @@ async def update_default_shape_owner(sid: str, raw_data: Any):
 
     try:
         shape: Shape = Shape.get(uuid=data.shape)
-    except Shape.DoesNotExist as exc:
+    except Shape.DoesNotExist:
         logger.warning(f"Attempt to update owner of unknown shape by {pr.player.name} [{data.shape}]")
-        raise exc
+        raise
 
     if not has_ownership(shape, pr, edit=True):
         logger.warning(f"{pr.player.name} attempted to change asset ownership of a shape it does not own")
@@ -191,19 +163,9 @@ async def update_default_shape_owner(sid: str, raw_data: Any):
 
     shape.save()
 
-    layer = shape.layer
-    if layer is None:
-        return
-
     # We need to send each player their new view of the shape which includes the default access fields,
     # so there is no use in sending those separately
-    for sid, player_room in game_state.get_t(active_location=pr.active_location, skip_sid=sid):
-        await _send_game(
-            "Shape.Set",
-            ApiShapeWithLayer(
-                shape=transform_shape(shape, player_room),
-                floor=layer.floor.name,
-                layer=layer.name,
-            ),
-            room=sid,
-        )
+    await send_shape_refresh(shape, skip_sid=sid)
+    await send_unavailable_to_subscribers(shape)
+    if character := shape.character:
+        await send_character_access(character)

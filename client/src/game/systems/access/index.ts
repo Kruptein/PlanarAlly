@@ -4,11 +4,10 @@ import type { ApiCoreShape } from "../../../apiTypes";
 import type { LocalId } from "../../../core/id";
 import { filter, guard } from "../../../core/iter";
 import type { Sync } from "../../../core/models/types";
-import { registerSystem } from "../../../core/systems";
-import type { ShapeSystem, SystemInformMode } from "../../../core/systems/models";
+import { clearExcept, registerSystem } from "../../../core/systems";
+import type { ShapeSystem, SystemClearReason, SystemInformMode } from "../../../core/systems/models";
 import { coreStore } from "../../../store/core";
-import { getGlobalId, getShape } from "../../id";
-import { initiativeStore } from "../../ui/initiative/state";
+import { getGlobalId, getShape, isPlaced } from "../../id";
 import { floorSystem } from "../floors";
 import { gameState } from "../game/state";
 import { playerSystem } from "../players";
@@ -25,13 +24,14 @@ const { mutableReactive: $, activeTokens, mutable, raw } = accessState;
 class AccessSystem implements ShapeSystem<AccessMap | undefined> {
     // CORE
 
-    clear(): void {
+    // Kept shapes are not placed, so they're not owned tokens
+    clear(_reason: SystemClearReason, kept: ReadonlySet<LocalId>): void {
         this.dropState();
         for (const al of ACCESS_LEVELS) {
             $.activeTokenFilters.delete(al);
             $.ownedTokens.get(al)?.clear();
         }
-        mutable.access.clear();
+        clearExcept(mutable.access, kept);
     }
 
     drop(id: LocalId): void {
@@ -52,9 +52,14 @@ class AccessSystem implements ShapeSystem<AccessMap | undefined> {
         if ($.id === id) {
             this.loadState(id);
         }
+    }
 
+    place(id: LocalId): void {
         this._updateOwnedState(id);
-        initiativeStore._forceUpdate();
+    }
+
+    unplace(id: LocalId): void {
+        this._updateOwnedState(id);
     }
 
     export(id: LocalId): AccessMap | undefined {
@@ -135,10 +140,17 @@ class AccessSystem implements ShapeSystem<AccessMap | undefined> {
         // If we're not actively filtering tokens, we can assume we want to show them.
         if (gameState.raw.isDm && _access.every((al) => !raw.activeTokenFilters.has(al))) return true;
 
-        // 2. Otherwise check in the active tokens or owned tokens depending on the limitToActiveTokens flag
-        return _access.every(
-            (al) => (limitToActiveTokens ? activeTokens.value : raw.ownedTokens).get(al)?.has(id) ?? false,
-        );
+        // 2. Active tokens are map state, otherwise the shape's settings decide.
+        //    Owned tokens are not used here, as they only include placed shapes.
+        if (limitToActiveTokens) return _access.every((al) => activeTokens.value.get(al)?.has(id) ?? false);
+        return _access.every((al) => this._hasAccessTo(id, al));
+    }
+
+    // Equivalent to hasAccessTo but for reactive UI operations
+    // This is smaller in scope as it excludes the active token logic
+    hasAccessToReactive(id: LocalId, access: AccessLevel): boolean {
+        if (gameState.reactive.isDm) return true;
+        return accessState.reactive.ownedTokens.get(access)?.has(id) ?? false;
     }
 
     // Low-level internal access check
@@ -159,9 +171,11 @@ class AccessSystem implements ShapeSystem<AccessMap | undefined> {
         return playerAccess[access];
     }
 
+    // Owned tokens are map state (vision, token selection, ...), so only placed shapes count
     _updateOwnedState(id: LocalId): void {
+        const placed = isPlaced(id);
         for (const al of ACCESS_LEVELS) {
-            if (this._hasAccessTo(id, al)) {
+            if (placed && this._hasAccessTo(id, al)) {
                 this.addOwnedToken(id, al);
             } else {
                 this.removeOwnedToken(id, al);
@@ -203,7 +217,6 @@ class AccessSystem implements ShapeSystem<AccessMap | undefined> {
         this._updateOwnedState(shapeId);
 
         if (locationSettingsSystem.isLosActive()) floorSystem.invalidateLightAllFloors();
-        if (syncTo.ui) initiativeStore._forceUpdate();
     }
 
     updateAccess(shapeId: LocalId, user: ACCESS_KEY, access: Partial<AccessConfig>, syncTo: Sync): void {
@@ -257,7 +270,6 @@ class AccessSystem implements ShapeSystem<AccessMap | undefined> {
             }
             floorSystem.invalidateLightAllFloors();
         }
-        initiativeStore._forceUpdate();
     }
 
     removeAccess(shapeId: LocalId, user: string, syncTo: Sync): void {
@@ -286,7 +298,6 @@ class AccessSystem implements ShapeSystem<AccessMap | undefined> {
         this._updateOwnedState(shapeId);
 
         if (locationSettingsSystem.isLosActive()) floorSystem.invalidateLightAllFloors();
-        initiativeStore._forceUpdate();
     }
 
     getOwners(id: LocalId): Iterable<string> {

@@ -281,12 +281,60 @@ export function drawPolygonT(tds: TDS, local = true, clear = true, logs: 0 | 1 |
     }
 }
 
+const VIEWPORT_CLIP_MARGIN = 100;
+
+/**
+ * Converts a global polygon to a local Path2D, clipped to the viewport.
+ *
+ * Vision polygons can reach the triangulation boundary at ±1e8,
+ * canvas rasterization loses precision on such coordinates and leaves visible cracks in the fill.
+ * The result is therefore only valid for filling/clipping in the current view.
+ */
 export function polygon2path(points: [number, number][]): Path2D {
     const path = new Path2D();
-    path.moveTo(g2lx(points[0]![0]), g2ly(points[0]![1]));
-    for (const point of points) path.lineTo(g2lx(point[0]), g2ly(point[1]));
+    const local = clipToViewport(points.map((p) => [g2lx(p[0]), g2ly(p[1])]));
+    if (local.length === 0) return path;
+    path.moveTo(local[0]![0], local[0]![1]);
+    for (const point of local) path.lineTo(point[0], point[1]);
     path.closePath();
     return path;
+}
+
+// Sutherland-Hodgman, clipping against a convex rect keeps the filled area of any polygon intact
+function clipToViewport(points: [number, number][]): [number, number][] {
+    const min = -VIEWPORT_CLIP_MARGIN;
+    const maxX = window.innerWidth + VIEWPORT_CLIP_MARGIN;
+    const maxY = window.innerHeight + VIEWPORT_CLIP_MARGIN;
+    let result = points;
+    result = clipAxis(result, 0, min, false);
+    result = clipAxis(result, 0, maxX, true);
+    result = clipAxis(result, 1, min, false);
+    result = clipAxis(result, 1, maxY, true);
+    return result;
+}
+
+function clipAxis(points: [number, number][], axis: 0 | 1, bound: number, isMax: boolean): [number, number][] {
+    if (points.length === 0) return points;
+    const inside = (p: [number, number]): boolean => (isMax ? p[axis] <= bound : p[axis] >= bound);
+    const intersect = (a: [number, number], b: [number, number]): [number, number] => {
+        const t = (bound - a[axis]) / (b[axis] - a[axis]);
+        return axis === 0 ? [bound, a[1] + t * (b[1] - a[1])] : [a[0] + t * (b[0] - a[0]), bound];
+    };
+    const output: [number, number][] = [];
+    let prev = points.at(-1)!;
+    let prevInside = inside(prev);
+    for (const current of points) {
+        const currentInside = inside(current);
+        if (currentInside) {
+            if (!prevInside) output.push(intersect(prev, current));
+            output.push(current);
+        } else if (prevInside) {
+            output.push(intersect(prev, current));
+        }
+        prev = current;
+        prevInside = currentInside;
+    }
+    return output;
 }
 
 function showLayerPoints(): void {

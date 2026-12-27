@@ -2,11 +2,11 @@ import type { DeepReadonly } from "vue";
 
 import type { ApiCoreShape, ApiNote } from "../../../apiTypes";
 import { Vector, addP, toGP } from "../../../core/geometry";
-import type { LocalId } from "../../../core/id";
-import { registerSystem } from "../../../core/systems";
-import type { ShapeSystem, SystemInformMode } from "../../../core/systems/models";
+import type { GlobalId, LocalId } from "../../../core/id";
+import { clearExcept, registerSystem } from "../../../core/systems";
+import type { ShapeSystem, SystemClearReason, SystemInformMode } from "../../../core/systems/models";
 import { word2color } from "../../../core/utils";
-import { getGlobalId, getShape } from "../../id";
+import { getGlobalId, getPlacedId, getShape, isPlaced } from "../../id";
 import type { IAsset } from "../../interfaces/shapes/asset";
 import { FontAwesomeIcon } from "../../shapes/variants/fontAwesomeIcon";
 
@@ -38,31 +38,64 @@ const { mutableReactive: $, raw, readonly, mutable } = noteState;
 // NoteId[] is enough for undo-redo fixing, as the note itself will not be removed when the shape is removed,
 // only the ShapeNote link will be removed, which we can restore with just the NoteId.
 class NoteSystem implements ShapeSystem<NoteId[]> {
+    // The note links of loaded shapes that are not placed, which are hooked up once they're placed
+    private unplacedLinks = new Map<LocalId, NoteId[]>();
+
     // CORE
 
-    clear(): void {
+    // Kept shapes are not placed, so they only have unplaced links
+    clear(_reason: SystemClearReason, kept: ReadonlySet<LocalId>): void {
+        clearExcept(this.unplacedLinks, kept);
         closeNoteManager();
         $.notes.clear();
         $.shapeNotes.clear();
         $.currentNote = undefined;
         $.managerMode = NoteManagerMode.List;
+        // Search results and shape filter options depend on the active location
+        $.refresh.searchQuery = true;
+        $.refresh.shapeFilter = true;
     }
 
     drop(id: LocalId): void {
+        this.unplacedLinks.delete(id);
         if (!raw.shapeNotes.has1(id)) return;
         $.shapeNotes.delete1(id);
     }
 
+    place(id: LocalId): void {
+        const links = this.unplacedLinks.get(id);
+        if (links === undefined) return;
+        this.unplacedLinks.delete(id);
+        this.importLate(
+            id,
+            links.filter((note) => raw.notes.has(note)),
+            "load",
+        );
+    }
+
+    // The note icons are dependent shapes, which are removed along with the shape
+    unplace(id: LocalId): void {
+        this.unplacedLinks.set(id, [...(raw.shapeNotes.get1(id) ?? [])]);
+        if (raw.shapeNotes.has1(id)) $.shapeNotes.delete1(id);
+    }
+
     importLate(id: LocalId, data: NoteId[], mode: SystemInformMode): void {
+        // Note links are known from the notes themselves, only placed shapes need to be hooked up
+        if (!isPlaced(id)) {
+            this.unplacedLinks.set(id, data);
+            return;
+        }
         if (raw.shapeNotes.has1(id)) return;
 
+        const globalId = getGlobalId(id);
+        if (globalId === undefined) return;
         for (const note of data) {
-            this.attachShape(note, id, mode !== "load");
+            this.attachShape(note, globalId, mode !== "load");
         }
     }
 
-    export(_id: LocalId): NoteId[] {
-        return raw.shapeNotes.get1(_id) ?? [];
+    export(id: LocalId): NoteId[] {
+        return raw.shapeNotes.get1(id) ?? this.unplacedLinks.get(id) ?? [];
     }
 
     async fromServerShape(serverShape: ApiCoreShape): Promise<NoteId[]> {
@@ -148,7 +181,7 @@ class NoteSystem implements ShapeSystem<NoteId[]> {
         $.refresh.searchQuery = true;
     }
 
-    attachShape(noteId: NoteId, shape: LocalId, sync: boolean): void {
+    attachShape(noteId: NoteId, shape: GlobalId, sync: boolean): void {
         const note = $.notes.get(noteId);
         if (note === undefined) {
             console.error("Tried to attach a shape to a non-existent note");
@@ -161,59 +194,54 @@ class NoteSystem implements ShapeSystem<NoteId[]> {
         this.hookupShape(note, shape);
 
         if (sync) {
-            const globalId = getGlobalId(shape);
-            if (globalId === undefined) {
-                console.error("Tried to attach a note to a local-only shape");
-                return;
-            }
-            sendNoteAddShape({ note_id: noteId, shape_id: globalId });
+            sendNoteAddShape({ note_id: noteId, shape_id: shape });
         }
         $.refresh.searchQuery = true;
         $.refresh.shapeFilter = true;
     }
 
-    // This is a utlity function used during loading of notes
-    hookupShape(note: DeepReadonly<ClientNote>, shape: LocalId): void {
-        $.shapeNotes.add(shape, note.uuid);
-        if (note.showIconOnShape) this.createNoteIcon(shape, note.uuid);
+    // Links the note to the shape if the shape is placed in the current location
+    private hookupShape(note: DeepReadonly<ClientNote>, shape: GlobalId): void {
+        const id = getPlacedId(shape);
+        if (id === undefined) return;
+        $.shapeNotes.add(id, note.uuid);
+        if (note.showIconOnShape) this.createNoteIcon(id, note.uuid);
     }
 
-    removeShape(noteId: NoteId, shapeId: LocalId, sync: boolean): void {
+    removeShape(noteId: NoteId, shape: GlobalId, sync: boolean): void {
         const note = $.notes.get(noteId);
         if (sync && note === undefined) {
             console.error("Tried to attach a shape to a non-existent note");
             return;
         }
         if (note !== undefined) {
-            if (note.shapes.includes(shapeId)) {
-                note.shapes = note.shapes.filter((n) => n !== shapeId);
+            if (note.shapes.includes(shape)) {
+                note.shapes = note.shapes.filter((n) => n !== shape);
             } else {
                 console.error("Tried to remove a shape from a note it's not linked to??");
                 return;
             }
 
-            $.shapeNotes.deletePair(shapeId, noteId);
+            const shapeId = getPlacedId(shape);
+            if (shapeId !== undefined) {
+                $.shapeNotes.deletePair(shapeId, noteId);
 
-            if (note.showIconOnShape) {
-                for (const iconShape of readonly.iconShapes.get(noteId) ?? []) {
-                    const shape = getShape(iconShape);
-                    if (shape?.layer === undefined || shape._parentId !== shapeId) continue;
-                    const parent = getShape(shape._parentId);
-                    if (parent) parent.removeDependentShape(shape.id, { dropShapeId: true });
-                    mutable.iconShapes.set(
-                        noteId,
-                        mutable.iconShapes.get(noteId)?.filter((id) => id !== shape.id) ?? [],
-                    );
+                if (note.showIconOnShape) {
+                    for (const iconShape of readonly.iconShapes.get(noteId) ?? []) {
+                        const icon = getShape(iconShape);
+                        if (icon?.layer === undefined || icon._parentId !== shapeId) continue;
+                        const parent = getShape(icon._parentId);
+                        if (parent) parent.removeDependentShape(icon.id, { dropShapeId: true });
+                        mutable.iconShapes.set(
+                            noteId,
+                            mutable.iconShapes.get(noteId)?.filter((id) => id !== icon.id) ?? [],
+                        );
+                    }
                 }
             }
 
             if (sync) {
-                const globalId = getGlobalId(shapeId);
-                if (globalId === undefined) {
-                    console.error("Tried to remove a note from a local-only shape???");
-                    return;
-                }
-                sendNoteRemoveShape({ note_id: noteId, shape_id: globalId });
+                sendNoteRemoveShape({ note_id: noteId, shape_id: shape });
             }
         }
         $.refresh.searchQuery = true;
@@ -388,7 +416,8 @@ class NoteSystem implements ShapeSystem<NoteId[]> {
 
         if (note.showIconOnShape) {
             for (const shape of note.shapes) {
-                this.createNoteIcon(shape, noteId);
+                const id = getPlacedId(shape);
+                if (id !== undefined) this.createNoteIcon(id, noteId);
             }
         } else {
             for (const iconShape of readonly.iconShapes.get(noteId) ?? []) {

@@ -4,16 +4,16 @@ import { locationStore } from "../store/location";
 
 import { clearIds } from "./id";
 import { stopDrawLoop } from "./rendering/core";
-import { initiativeStore } from "./ui/initiative/state";
+import { unplaceLeasedShapes } from "./shapes/loaded";
 import { visionState } from "./vision/state";
 
 export function clearGame(reason: SystemClearReason): void {
+    const kept = unplaceLeasedShapes();
     stopDrawLoop();
     visionState.clear();
     locationStore.setLocations([], false);
     const layers = document.getElementById("layers");
     if (layers) layers.innerHTML = "";
-    initiativeStore.clear();
-    clearSystems(reason);
-    clearIds();
+    clearSystems(reason, kept);
+    clearIds(kept);
 }

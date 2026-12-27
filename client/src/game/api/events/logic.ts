@@ -2,7 +2,7 @@ import { POSITION, useToast } from "vue-toastification";
 
 import type { LogicRequestInfo } from "../../../apiTypes";
 import { defined, filter, guard, map } from "../../../core/iter";
-import { getLocalId } from "../../id";
+import { getPlacedId } from "../../id";
 import { doorSystem } from "../../systems/logic/door";
 import { Access } from "../../systems/logic/models";
 import { teleportZoneSystem } from "../../systems/logic/tp";
@@ -26,7 +26,7 @@ function showRequestHandler(data: LogicRequestInfo): void {
 
 socket.on("Logic.Request", async (data: LogicRequestInfo) => {
     if (data.request.logic === "door") {
-        const doorId = getLocalId(data.request.door);
+        const doorId = getPlacedId(data.request.door);
         if (doorId === undefined) return;
 
         const canUse = doorSystem.canUse(doorId, data.requester);
@@ -37,7 +37,7 @@ socket.on("Logic.Request", async (data: LogicRequestInfo) => {
             showRequestHandler(data);
         }
     } else {
-        const tpId = getLocalId(data.request.fromZone);
+        const tpId = getPlacedId(data.request.fromZone);
         if (tpId === undefined) return;
 
         const canUse = teleportZoneSystem.canUse(tpId, data.requester);
@@ -45,7 +45,7 @@ socket.on("Logic.Request", async (data: LogicRequestInfo) => {
         if (canUse === Access.Enabled) {
             const targets = guard(
                 filter(
-                    map(data.request.transfers, (m) => getLocalId(m)),
+                    map(data.request.transfers, (m) => getPlacedId(m)),
                     (i) => i !== undefined,
                 ),
                 defined,

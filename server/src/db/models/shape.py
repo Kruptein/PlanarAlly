@@ -7,23 +7,25 @@ from peewee import BooleanField, FloatField, ForeignKeyField, IntegerField, Smal
 from ...api.models.common import PositionTuple
 from ..base import BaseDbModel
 from ..typed import SelectSequence
-from .character import Character
 from .group import Group
 from .layer import Layer
 
 if TYPE_CHECKING:
     from .asset_rect import AssetRect
     from .aura import Aura
+    from .character import Character
     from .circle import Circle
     from .circular_token import CircularToken
     from .font_awesome import FontAwesome
     from .line import Line
+    from .note_shape import NoteShape
     from .polygon import Polygon
     from .rect import Rect
-    from .note_shape import NoteShape
+    from .room import Room
     from .shape_custom_data import ShapeCustomData
     from .shape_data_block import ShapeDataBlock
     from .shape_owner import ShapeOwner
+    from .shape_template import ShapeTemplate
     from .shape_type import ShapeType
     from .text import Text
     from .tracker import Tracker
@@ -41,10 +43,11 @@ class Shape(BaseDbModel):
     polygon_set: SelectSequence["Polygon"]
     rect_set: SelectSequence["Rect"]
     text_set: SelectSequence["Text"]
-    character_id: int | None
+    characters: SelectSequence["Character"]
     data_blocks: SelectSequence["ShapeDataBlock"]
     custom_data: SelectSequence["ShapeCustomData"]
     notes: SelectSequence["NoteShape"]
+    templates: SelectSequence["ShapeTemplate"]
 
     uuid = cast(str, TextField(primary_key=True))
     layer = cast(
@@ -80,10 +83,6 @@ class Shape(BaseDbModel):
     ignore_zoom_size = cast(bool, BooleanField(default=False))
     is_door = cast(bool, BooleanField(default=False))
     is_teleport_zone = cast(bool, BooleanField(default=False))
-    character = cast(
-        Character | None,
-        ForeignKeyField(Character, backref="shapes", null=True, default=None, on_delete="SET NULL"),
-    )
     odd_hex_orientation = cast(bool, BooleanField(default=False))
     size_x = cast(int, IntegerField(default=0))
     size_y = cast(int, IntegerField(default=0))
@@ -114,9 +113,26 @@ class Shape(BaseDbModel):
 
     @center.setter
     def center(self, center: PositionTuple):
-        x_off, y_off = self.subtype.get_center_offset()
-        self.x = center.x - x_off
-        self.y = center.y - y_off
+        subtype = self.subtype
+        x_off, y_off = subtype.get_center_offset()
+        x = center.x - x_off
+        y = center.y - y_off
+        subtype.translate(x - self.x, y - self.y)
+        self.x = x
+        self.y = y
+
+    @property
+    def character(self) -> "Character | None":
+        return self.characters.first()
+
+    @property
+    def room(self) -> "Room | None":
+        if self.layer is not None:
+            return cast("Room", self.layer.floor.location.room)
+        # Shapes without a layer are characters that are not placed on any map, or shape templates
+        if character := self.character:
+            return character.campaign
+        return None
 
     @property
     def subtype(self) -> "ShapeType":

@@ -1,5 +1,5 @@
 import type { ApiNote } from "../../../apiTypes";
-import type { LocalId, StringId } from "../../../core/id";
+import type { StringId } from "../../../core/id";
 import type { DistributiveOmit } from "../../../core/types";
 
 export type NoteId = StringId<"NoteId">;
@@ -9,8 +9,8 @@ export type NoteTag = {
     colour: string;
 };
 
-export type ClientNote = DistributiveOmit<ApiNote, "tags" | "shapes"> & {
-    shapes: LocalId[];
+// `shapes` includes shapes in other locations, see `noteState.shapeNotes` for the shapes in the current location
+export type ClientNote = DistributiveOmit<ApiNote, "tags"> & {
     tags: NoteTag[];
 };
 

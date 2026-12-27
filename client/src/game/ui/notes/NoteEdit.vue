@@ -1,16 +1,18 @@
 <script setup lang="ts">
 import { computed, onActivated, ref, watch, watchEffect } from "vue";
 import { useI18n } from "vue-i18n";
-import VueMarkdown from "vue-markdown-render";
 import { useToast } from "vue-toastification";
 
+import SanitizedMarkdown from "../../../core/components/SanitizedMarkdown.vue";
 import type { LocalId } from "../../../core/id";
 import { useModal } from "../../../core/plugins/modals/plugin";
 import { mostReadable } from "../../../core/utils";
 import { coreStore } from "../../../store/core";
 import { socket } from "../../api/socket";
-import { getShape, knownId } from "../../id";
+import { getGlobalId, getShape } from "../../id";
 import { setCenterPosition } from "../../position";
+import { compendiumSystem } from "../../systems/compendium";
+import { rulePlugins } from "../../systems/compendium/markdown";
 import { gameState } from "../../systems/game/state";
 import { noteSystem } from "../../systems/notes";
 import { noteState } from "../../systems/notes/state";
@@ -18,11 +20,13 @@ import { type ClientNote, NoteManagerMode } from "../../systems/notes/types";
 import { popoutNote } from "../../systems/notes/ui";
 import { playerState } from "../../systems/players/state";
 import { getProperties } from "../../systems/properties/state";
+import RuleSuggest from "../compendium/RuleSuggest.vue";
 
 import { filters } from "./noteFilters";
 import NoteTagAdd from "./NoteTagAdd.vue";
 
 const emit = defineEmits<(e: "mode", mode: NoteManagerMode) => void>();
+const noteText = ref<HTMLTextAreaElement | null>(null);
 
 const { t } = useI18n();
 const modals = useModal();
@@ -53,10 +57,7 @@ const canEdit = computed(() => {
 const localShapenotes = computed(() =>
     note.value === undefined
         ? []
-        : (noteState.reactive.shapeNotes
-              .get2(note.value.uuid)
-              ?.map((s) => ({ ...getProperties(s), id: s }))
-              ?.filter((s) => knownId(s.id)) ?? []),
+        : (noteState.reactive.shapeNotes.get2(note.value.uuid)?.map((s) => ({ ...getProperties(s), id: s })) ?? []),
 );
 
 const showOnHover = computed({
@@ -245,8 +246,9 @@ function addShape(): void {
 }
 
 function removeShape(shape: LocalId): void {
-    if (!note.value) return;
-    noteSystem.removeShape(note.value.uuid, shape, true);
+    const globalId = getGlobalId(shape);
+    if (!note.value || globalId === undefined) return;
+    noteSystem.removeShape(note.value.uuid, globalId, true);
 }
 
 const sortedRooms = computed(() => {
@@ -371,12 +373,18 @@ function searchTag(tag: string): void {
                 <div>{{ tab.label_text }}</div>
             </div>
         </div>
-        <div v-if="activeTab === TabLabel.View" id="editor" class="tab-container">
-            <VueMarkdown :source="note.text" :options="{ html: true }" />
+        <div v-if="activeTab === TabLabel.View" id="editor" class="tab-container" @click="compendiumSystem.ruleClick">
+            <SanitizedMarkdown :source="note.text" :plugins="rulePlugins" />
         </div>
         <div v-else-if="activeTab === TabLabel.Edit" id="editor" class="tab-container">
             <em>{{ t("game.ui.notes.NoteEdit.md_aware") }}</em>
-            <textarea :value="note.text" @input="setText($event, false)" @change="setText($event, true)"></textarea>
+            <RuleSuggest :input="noteText" />
+            <textarea
+                ref="noteText"
+                :value="note.text"
+                @input="setText($event, false)"
+                @change="setText($event, true)"
+            ></textarea>
         </div>
         <div v-else-if="activeTab === TabLabel.Access" id="note-access-container" class="tab-container">
             <div>{{ t("common.name") }}</div>

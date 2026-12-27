@@ -4,11 +4,131 @@ All notable changes to this project will be documented in this file.
 
 [DM] denotes changes only useful for the dungeon master\
 [server] denotes changes only useful for the server owner\
+[mods] denotes changes related to modding\
 [tech] denotes internal technical changes that are only useful for code contributors\
 tech changes will usually be stripped from release notes for the public
 [lang] this is a change to some translation string
 
 ## Unreleased
+
+## [2026.3]
+
+### Added
+
+-   During panning and zooming a lower resolution render is now used if slower render times are detected
+-   Mirror action to shapes derived from assets
+-   Dice rolls support math on numbers and variables (`* / ( )`, `floor`, `ceil`, `round`, `abs`, `min`, `max`), e.g. `1d20 + floor(({str_score} - 10) / 2)`
+-   Dice history shows the roll as it was entered (with variable names) along with what it resolved to, rerolling your own rolls re-evaluates the variables
+-   Trackers for a shape can now be moved up or down by pressing arrows next to trash can.
+-   [server] Added base server stats overview to admin panel
+-   [mods/server] Config now accepts a list of folders to auto-(re)load mods during mod development.
+-   [mods/DM] Uploading a new `.pam` whose tag is already in the campaign replaces that mod for everyone in the room
+-   [mods] Mods can export `events.dispose`. The host calls it before dropping tabs, context entries, event listeners, and hooks that the mod registered
+-   [mods] Mod-facing types now live in a published package (`@planarally/mod-api`)
+-   [mods] Compendium functionality to add system rules or other concepts to a campaign
+-   [mods] Mods can add entries to a character's context menu in the characters list
+-   [mods] Mods can keep a shape around with `shapes.load` / `shapes.use`, also for shapes in other locations, which stay in sync with changes by other users and stay loaded for a minute after they're released
+-   [mods] All custom data of a mod on a shape can be deleted at once from its tab in the shape dialog, after unlocking editing
+-   [mods/DM] Enable/disable checkbox to temporarily turn off a mod without having to re-upload it later
+-   [mods/DM] Mods can export a `settings` Vue component, opened from a cog in the mod list
+-   [mods] Mods can now hook their dev server into the main vite dev server for smoother HMR
+-   [mods] Dice variables can be qualified with their source, e.g. `{srd-5.1:str}` or `{srd-5.1:/abilities/scores/str}`
+-   [mods] Shape and room DataBlocks have configurable read and write access (`dm`, `room` and for shapes also `owner`)
+-   [mods] Mods can provide an api to other mods with `provideApi`, which other mods can access with `getModApi`
+-   [mods] `mod.toml` can declare the mod-api versions a mod works with (`modApi = "^0.8.0"`) and the mods it depends on (`[dependencies]`, e.g. `"planarally.srd-5-1" = "^0.2.0"`). Mods load and initialise after their dependencies, mods with unmet requirements are not loaded, and mods are unloaded when a dependency is disabled or replaced by an incompatible version
+-   [mods/DM] The mod list shows why a mod is not loaded, with a "Load anyway" option to force load it
+-   [mods/DM] Add the current mod API version to the mod settings UI
+
+### Changed
+
+-   Light rendering performance improvements on big screens/slow hardware
+-   Dice variables that match multiple custom data elements now show an error listing the alternatives instead of using the first match
+-   UI for dice roll notifications is a bit more visually pleasing
+-   Dice macros are shown as a compact, scrollable list grouped by prefix with their resolved value (e.g. `1d20 + 5`), the full formula is in the tooltip and long lists can be filtered
+-   Dice input and dice expressions in custom data wrap more cleanly when they get long
+-   A new release is announced with a notification linking to the release notes instead of a changelog popup
+-   Chat only turns full urls (e.g. https://example.com) into links, bare domains (e.g. example.com) are no longer linked
+-   Characters sidebar: portraits shown inline instead of on hover, sorted by name, clicking selects the character (switching floor/layer as needed), removal moved to a context menu, dragging previews the token at its map size, characters in another location (or not on any map) show where they are
+-   [admin] The server overview shows time spent in game and splits its activity chart into time in game, players and campaigns, and growth
+-   [stats] A game session ends after 30 minutes without user input, so tabs that are left open no longer count as time in game
+-   [stats] Game sessions get a session id, so that multiple tabs of the same user in a campaign are tracked separately
+-   [admin] The server overview groups activity by the admin's local day and mentions when stats collection is disabled
+-   [tech] Indexes on the stats table, which is queried on every game connect and disconnect
+-   [mods] Custom data in the shape dialog is split in tabs per mod, editing a mod's data has to be unlocked first
+-   [mods] Shape DataBlocks can by default only be read by users with edit access to the shape, existing shape DataBlocks are migrated to this default
+-   [tech] Initiative moved to the common systems setup, no longer using a legacy store
+-   [tech] Shape systems get a `place` hook when a shape is added to a layer; owned tokens only include placed shapes
+-   [tech] Shapes outside the current location can be loaded (without being placed) through leases, leased shapes stay loaded when they enter or leave the location or when the location changes and are updated in place with the shape data the server sends; systems get an `unplace` hook for shapes that are taken off the map while staying loaded and keep the data of these shapes when clearing
+-   [tech] Shape updates are sent to the shape's own location instead of the editor's, and to clients holding a lease on the shape (including trackers and auras moved from a shape they don't know); leases are invalidated when the shape is deleted or no longer accessible
+-   [tech] Looking up a shape's LocalId by its GlobalId no longer scans all known ids, which sped up handling server updates on big maps
+-   [mods] Mod tags must be a namespace and a name, e.g. `planarally.srd-5-1`, in lowercase letters, digits and dashes, and versions must be semantic versions. Mods that were already uploaded keep working
+-   [mods] `mod.toml` declares the version of its format with a top-level `manifestVersion = 2`, replacing `apiSchema`. Mods with a manifest format the server doesn't support are rejected
+
+### Removed
+
+-   [tech] The `/api/changelog` endpoint and the server's `VERSION` file, the version is now read from `server/pyproject.toml`
+
+### Fixed
+
+-   [server] Full shape info could be requested for any shape, regardless of room or access
+-   [server] A mod's tag or version could make its upload extract outside the mods folder
+-   [mods] Players could link mods to or remove mods from a room
+-   Moving a polygon or line to another location left its other points at their old position
+-   Shapes moved into view (e.g. dropping an off-screen character) sometimes only appeared after panning
+-   Stats recorded while an export was running, or after a failed export chunk, were never exported
+-   Shape images in the initiative list, dice tool and vision tool didn't update when the shape's asset changed (e.g. loading a variant)
+-   Players could no longer end their turn from the initiative tracker
+-   Shapes not rendering in parts of the screen after panning on slower clients or enlarging the window
+-   Circular token text too small with hidpi enabled and changing size while panning/zooming
+-   Thin fog lines appearing through vision depending on pan/zoom
+-   Clearing a numeric location setting (e.g. drop ratio, unit size, vision ranges) stored an empty value locally and made the server log an error
+-   The initiative value being typed was reset whenever the initiative list updated (e.g. the DM toggling another entry's visibility)
+-   Initiative changes made while someone was typing an initiative value (e.g. the DM clearing all values) were lost for that player once they stopped editing
+-   Changing the asset of a shape that was dropped onto the map during the current session created a new shape every time the image loaded
+-   The dice tool's reroll previous button replaced variable references with the values they had when rolling
+-   Locked shapes were movable by keyboard navigation
+-   Copy/pasting a shape marked as a character, wasn't properly working
+-   Renaming a shape or changing its image did not update its character
+-   Removing an asset could remove characters that were created from it
+-   Dice macro UI was empty for shapes with a local ID of 1
+-   Dice autocomplete and macro roll buttons inserted variable references that did not resolve when the data had a custom reference, special characters in its name or a duplicate name in another group
+-   Custom data references were saved with unsupported characters, making them unusable in dice rolls
+-   Dice rolls silently ignored unsupported input and subtracting a negative number (e.g. a `-1` modifier) did not do what you would expect
+-   Dice rolls silently dropped unknown variables, they now show an error
+-   Variables inside a dice expression variable were looked up on the selected shape instead of the shape owning the expression
+-   Variables directly followed by dice syntax (e.g. `{prof}d6`) were not rolled correctly
+-   Dice autocomplete stopped suggesting after typing an underscore or capital letter
+-   Dice autocomplete did not suggest custom data when typing its reference instead of its name
+-   Removing a custom data group also removed groups with the same name created by mods
+-   Custom data elements could be shown in the wrong group when an element had the same name as a group
+-   Custom data references were not being saved in initial custom data creation
+-   Custom data was for shapes you don't own was still being transmitted
+-   Changing a shape's asset did not check whether the user has edit access to the shape
+-   The draw tool's 'prefert default colours' checkbox was not working properly when unchecked
+-   Undo of a shape removal, will restore as much as possible of the initiative state of the shape
+-   HTML in notes and their hover annotations could run scripts for other users, it is now sanitized (scripts, event handlers, embeds, styles and forms are removed)
+-   [DM] Location cloning was no longer opening the cloned location immediately
+-   [DM] Location cloning was no longer working properly when there were assets
+-   [DM] Styling issue on disabled location buttons
+-   [DM] Map tool corrupted the shape's size and position when the drawn rectangle had no width or height (e.g. a click without dragging)
+-   [server] session stats data had a dumb bug causing all the session stats to not be saved
+-   [server] Docker images report their tag and commit as the version environment again instead of `docker:-`
+-   [mods] User DataBlocks were sent to all players in the location, overwriting their own DataBlock with the same name
+-   [mods] Shape DataBlocks could be loaded for shapes outside of the active campaign and saved without edit access to the shape
+-   [mods] Room and shape DataBlock changes were only sent to players in the same location, leaving stale data for players in other locations
+-   An asset folder that was shared with edit rights was accidentally preventing the invitee from viewing sub-folders
+-   Asset breadcrumbs where wrongly shown for shared folders
+-   Asset urls were similarly using the wrong path structure and would not work when refreshing
+-   Players could resize shapes they did not own
+-   [server] Resizing an unknown shape raised an uncaught exception
+-   Dropping a character from another location placed its top-left corner at the cursor instead of its center
+-   Note shape filter showed an id after switching location
+-   Note shape filter listed shapes of notes you have no access to
+-   Vision tool was shown in cases where less than 2 owned tokens had vision access
+-   The character list didn't update when access to a character's shape changed (e.g. adding or removing an owner or changing default access) until reloading
+-   Campaign import had an insufficient check for asset content hashes
+
+## [2026.2]
 
 ### Added
 

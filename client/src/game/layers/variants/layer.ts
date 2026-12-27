@@ -5,11 +5,12 @@ import { g2l, l2g, l2gz } from "../../../core/conversions";
 import { Ray, cloneP, toLP } from "../../../core/geometry";
 import type { LocalId } from "../../../core/id";
 import { InvalidationMode, SyncMode, UI_SYNC } from "../../../core/models/types";
+import { placeInSystems } from "../../../core/systems";
 import { callbackProvider } from "../../../core/utils";
 import { debugLayers } from "../../../localStorageHelpers";
 import { activeShapeStore } from "../../../store/activeShape";
 import { sendRemoveShapes, sendShapeOrder } from "../../api/emits/shape/core";
-import { dropId, getGlobalId, getShape } from "../../id";
+import { dropId, getGlobalId, getShape, isLeased } from "../../id";
 import type { ILayer } from "../../interfaces/layer";
 import type { IShape } from "../../interfaces/shape";
 import { LayerName } from "../../models/floor";
@@ -18,6 +19,7 @@ import { addOperation } from "../../operations/undo";
 import { drawAuras } from "../../rendering/auras";
 import { drawTear } from "../../rendering/basic";
 import { drawCells } from "../../rendering/grid";
+import { unplaceShape } from "../../shapes/loaded";
 import { createOnServer, fromSystemForm, instantiateCompactForm, loadFromServer } from "../../shapes/transformations";
 import { BoundingRect } from "../../shapes/variants/simple/boundingRect";
 import { accessSystem } from "../../systems/access";
@@ -35,7 +37,7 @@ import { locationSettingsSystem } from "../../systems/settings/location";
 import { locationSettingsState } from "../../systems/settings/location/state";
 import { playerSettingsState } from "../../systems/settings/players/state";
 import { TriangulationTarget, VisibilityMode, visionState } from "../../vision/state";
-import { setCanvasDimensions } from "../canvas";
+import { updateCanvasDimensions, updateCanvasPixelRatio } from "../canvas";
 
 const SECTOR_SIZE = 200;
 
@@ -72,6 +74,7 @@ export class Layer implements ILayer {
     private viewSectorRight = 0;
     private viewSectorTop = 0;
     private viewSectorBot = 0;
+    private viewComputed = false;
 
     shapeIdsInSector = new Set<LocalId>();
 
@@ -102,7 +105,17 @@ export class Layer implements ILayer {
         return this.valid;
     }
 
-    updateView(): void {
+    /**
+     * Recomputes which shapes are in the view sectors.
+     * This is skipped if the view sectors did not change, use `force` when the shapes themselves changed.
+     */
+    updateView(options?: { force?: boolean }): void {
+        // Also applies when bailing below, so the next call after board initialization still recomputes
+        if (options?.force === true) {
+            this.viewComputed = false;
+            this.shapeIdsInSector.clear();
+            this.shapesInSector = [];
+        }
         if (!gameState.raw.boardInitialized) return;
 
         const topLeft = l2g(toLP(0, 0));
@@ -113,15 +126,16 @@ export class Layer implements ILayer {
         const newBot = getSector(botRight.y);
 
         if (
+            this.viewComputed &&
             newLeft === this.viewSectorLeft &&
             newRight === this.viewSectorRight &&
             newTop === this.viewSectorTop &&
-            newBot === this.viewSectorBot &&
-            this.shapesInSector.length > 0
+            newBot === this.viewSectorBot
         ) {
             return;
         }
 
+        this.viewComputed = true;
         this.viewSectorLeft = newLeft;
         this.viewSectorRight = newRight;
         this.viewSectorTop = newTop;
@@ -171,7 +185,7 @@ export class Layer implements ILayer {
         this.addShapeToSectors(shapeId, aabb);
 
         if (wasInView !== this.isShapeInViewSectors(shapeId)) {
-            this.updateView();
+            this.updateView({ force: true });
         }
     }
 
@@ -191,16 +205,21 @@ export class Layer implements ILayer {
         return toRaw(floorState.currentLayer.value) === this;
     }
 
+    // Not derived from the canvas size, which lags behind pixelRatio changes until the canvas is resized
     get width(): number {
-        return this.canvas.width / playerSettingsState.devicePixelRatio.value;
+        return window.innerWidth;
     }
 
     get height(): number {
-        return this.canvas.height / playerSettingsState.devicePixelRatio.value;
+        return window.innerHeight;
     }
 
-    resize(width: number, height: number): void {
-        setCanvasDimensions(this.canvas, width, height);
+    resize(): void {
+        updateCanvasDimensions(this.canvas);
+    }
+
+    updatePixelRatio(): void {
+        updateCanvasPixelRatio(this.canvas);
     }
 
     // SHAPES
@@ -251,6 +270,7 @@ export class Layer implements ILayer {
 
     addShape(shape: IShape, sync: SyncMode, invalidate: InvalidationMode): void {
         shape.setLayer(this.floor, this.name);
+        placeInSystems(shape.id);
 
         this.shapes.push(shape);
         this.addShapeToSectors(shape.id, shape.getAuraAABB());
@@ -305,8 +325,7 @@ export class Layer implements ILayer {
             shape.resetVisionIteration();
             this.addShapeToSectors(shape.id, shape.getAuraAABB());
         }
-        this.shapesInSector = [];
-        this.updateView();
+        this.updateView({ force: true });
     }
 
     setShapes(...shapes: IShape[]): void {
@@ -318,8 +337,7 @@ export class Layer implements ILayer {
             shape.resetVisionIteration();
             this.addShapeToSectors(shape.id, shape.getAuraAABB());
         }
-        this.shapesInSector = [];
-        this.updateView();
+        this.updateView({ force: true });
     }
 
     async setServerShapes(shapes: ApiShape[]): Promise<void> {
@@ -331,7 +349,7 @@ export class Layer implements ILayer {
     }
 
     private async setServerShape(serverShape: ApiShape): Promise<void> {
-        const compact = await loadFromServer(serverShape, this.floor, this.name);
+        const compact = await loadFromServer(serverShape, { floor: this.floor, layer: this.name });
         instantiateCompactForm(compact, "load", (shape) => {
             let invalidate = InvalidationMode.NO;
             if (visionState.state.mode === VisibilityMode.TRIANGLE_ITERATIVE) {
@@ -353,6 +371,9 @@ export class Layer implements ILayer {
             return false;
         }
 
+        // A leased shape stays loaded (without a layer) instead of being dropped
+        const unplace = options.dropShapeId && isLeased(shape.id);
+
         if (locationSettingsState.raw.spawnLocations.value.includes(gId)) {
             locationSettingsSystem.setSpawnLocations(
                 locationSettingsState.raw.spawnLocations.value.filter((s) => s !== gId),
@@ -369,7 +390,8 @@ export class Layer implements ILayer {
             visionState.removeShapeFromSourcesInView(this.floor, shape.id);
         }
 
-        groupSystem.removeGroupMember(shape.id, false);
+        // The group is the shape's own data, which a shape that stays loaded keeps
+        if (!unplace) groupSystem.removeGroupMember(shape.id, false);
 
         if (options.sync !== SyncMode.NO_SYNC && !shape.preventSync)
             sendRemoveShapes({ uuids: [gId], temporary: options.sync === SyncMode.TEMP_SYNC });
@@ -381,7 +403,8 @@ export class Layer implements ILayer {
         // Needs to be retrieved before dropping the ID
         const triggersVisionRecalc = shape.triggersVisionRecalc;
 
-        if (options.dropShapeId) dropId(shape.id);
+        if (unplace) unplaceShape(shape);
+        else if (options.dropShapeId) dropId(shape.id);
         markerSystem.removeMarker(shape.id, true);
 
         if (this.isActiveLayer) selectedSystem.remove(shape.id);

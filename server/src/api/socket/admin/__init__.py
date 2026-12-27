@@ -1,11 +1,13 @@
 import secrets
 from uuid import uuid4
 
+from .... import stats
 from ....api.models.notification import NotificationShow
 from ....api.socket.constants import ADMIN_NS
 from ....app import sio
 from ....auth import get_authorized_user
 from ....config import cfg
+from ....db.db import db
 from ....db.models.notification import Notification
 from ....db.models.room import Room
 from ....db.models.user import User
@@ -20,14 +22,11 @@ def is_admin(user: User) -> bool:
 @sio.on("connect", namespace=ADMIN_NS)
 async def admin_connect(sid: str, environ):
     user = await get_authorized_user(environ["aiohttp.request"])
-    if user is None:
-        await sio.disconnect(sid, ADMIN_NS)
-        return
-    elif not is_admin(user):
+    if user is None or not is_admin(user):
         await sio.disconnect(sid, ADMIN_NS)
         return
 
-    await admin_state.add_sid(sid, user)
+    admin_state.add_sid(sid, user)
 
     await send_notifications(sid)
 
@@ -37,7 +36,7 @@ async def disconnect(sid):
     if not admin_state.has_sid(sid):
         return
 
-    await admin_state.remove_sid(sid)
+    admin_state.remove_sid(sid)
 
 
 async def send_notifications(sid):
@@ -46,6 +45,16 @@ async def send_notifications(sid):
     data = [NotificationShow(uuid=str(n.uuid), message=n.message) for n in notifications]
 
     await sio.emit("Notifications.List", data, to=sid, namespace=ADMIN_NS)
+
+
+@sio.on("Stats.Overview", namespace=ADMIN_NS)
+async def stats_overview(sid: str, utc_offset_minutes: int | None = None):
+    user = admin_state.get_user(sid)
+    if not is_admin(user):
+        return
+
+    offset = utc_offset_minutes if isinstance(utc_offset_minutes, int) else 0
+    return stats.overview.get_overview(offset)
 
 
 @sio.on("Notifications.Add", namespace=ADMIN_NS)
@@ -116,7 +125,9 @@ async def add_user(sid: str, name: str):
 
     try:
         pw = secrets.token_urlsafe(20)
-        User.create_new(name, pw)
+        with db.atomic():
+            new_user = User.create_new(name, pw)
+            stats.events.user_created(new_user.id)
         return pw
     except:
         logger.exception("Error creating user")

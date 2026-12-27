@@ -3,6 +3,7 @@
 import { EsmExternalsPlugin } from "@esbuild-plugins/esm-externals";
 import vueI18n from "@intlify/unplugin-vue-i18n/vite";
 import vue from "@vitejs/plugin-vue";
+import { readFileSync } from "node:fs";
 import { fileURLToPath, URL } from "node:url";
 import path from "path";
 import { transformLazyShow } from "v-lazy-show";
@@ -12,13 +13,19 @@ import { ViteEjsPlugin } from "vite-plugin-ejs";
 
 const isProduction = (process.env.NODE_ENV ?? "production") === "production";
 const viteEnv = loadEnv(process.env.NODE_ENV ?? "production", process.cwd());
+const modApiPackage = JSON.parse(readFileSync(new URL("../mod-api/package.json", import.meta.url), "utf8")) as {
+    version: string;
+};
 
 // https://vitejs.dev/config/
 export default defineConfig({
+    define: {
+        __MOD_API_VERSION__: JSON.stringify(modApiPackage.version),
+    },
     plugins: [
         vue({ template: { compilerOptions: { nodeTransforms: [transformLazyShow] } } }),
         vueI18n({
-            include: path.resolve(__dirname, "./src/locales/**"),
+            include: path.resolve(import.meta.dirname, "./src/locales/**"),
         }),
         ViteEjsPlugin({
             localVue: viteEnv.VITE_VUE_URL.startsWith("."),
@@ -56,7 +63,13 @@ export default defineConfig({
         exclude: ["@babylonjs/havok"],
     },
     resolve: {
+        // this is only here for testing against a local planarally-dice copy
+        dedupe: ["@babylonjs/core", "@babylonjs/havok"],
         alias: [
+            {
+                find: "@planarally/mod-api",
+                replacement: fileURLToPath(new URL("../mod-api/src/index.ts", import.meta.url)),
+            },
             {
                 find: new RegExp("^vue$"),
                 replacement: viteEnv.VITE_VUE_URL.startsWith(".")

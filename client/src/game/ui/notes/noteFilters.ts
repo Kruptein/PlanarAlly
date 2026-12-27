@@ -1,12 +1,13 @@
 import { computed, reactive, watch } from "vue";
 
-import type { LocalId } from "../../../core/id";
+import type { GlobalId } from "../../../core/id";
 import { noteState } from "../../systems/notes/state";
 import { ACTIVE_FILTER, NO_FILTER, NO_LINK_FILTER } from "../../systems/notes/types";
+import { locationSettingsState } from "../../systems/settings/location/state";
 
 export const customFilterOptions = reactive({
     locations: [] as { id: number; name: string }[],
-    shapes: [] as { id: LocalId; name: string; assetHash: string }[],
+    shapes: [] as { id: GlobalId; name: string; assetHash: string; locationId: number; locationName: string }[],
     tags: [] as string[],
 });
 
@@ -57,7 +58,10 @@ export const shapeFilterOptions = computed(() => {
             },
         ],
         search: customFilterOptions.shapes.map((s) => ({
-            label: s.name,
+            label:
+                s.locationId === locationSettingsState.reactive.activeLocation
+                    ? s.name
+                    : `${s.name} (${s.locationName})`,
             value: s.id,
             icon: s.assetHash,
         })),
@@ -98,7 +102,7 @@ export const filters = reactive({
     ]) as (number | symbol)[],
     rooms: getDefaultFilter("note-room-filter", roomFilterOptions.value.default, [ACTIVE_FILTER]),
     shapes: getDefaultFilter("note-shape-filter", shapeFilterOptions.value.default, [NO_FILTER]) as (
-        | LocalId
+        | GlobalId
         | symbol
     )[],
     tags: getDefaultFilter("note-tag-filter", tagFilterOptions.value.default, [NO_FILTER]) as (string | symbol)[],

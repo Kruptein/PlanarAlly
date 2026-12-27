@@ -6,7 +6,7 @@ import { getImageSrcFromHash } from "../../../../assets/utils";
 import type { GlobalId } from "../../../../core/id";
 import { getLocalId, getShape } from "../../../id";
 import type { IAsset } from "../../../interfaces/shapes/asset";
-import { getVariableSegments } from "../../../systems/customData/utils";
+import { getVariableProblem, getVariableSegments } from "../../../systems/customData/utils";
 import { diceState } from "../../../systems/dice/state";
 
 import DiceAutoComplete from "./DiceAutoComplete.vue";
@@ -22,18 +22,21 @@ const emit = defineEmits<{
 // Update the scroll position of the input element when the text input changes
 // This is only set when the input was changed explicitly through the dice system
 // manual text changes will not trigger this (on purpose)
+// Immediate, as the input can be set before the dice tool is mounted for the first time
 watch(
     () => diceState.reactive.updateInputCursor,
     async (value) => {
         if (!value) return;
         await nextTick();
-        inputElement.value!.focus();
+        if (inputElement.value === null) return;
+        inputElement.value.focus();
         diceState.mutableReactive.updateInputCursor = false;
         const sel = document.getSelection();
         if (sel === null) return;
-        sel.selectAllChildren(inputElement.value!);
+        sel.selectAllChildren(inputElement.value);
         sel.collapseToEnd();
     },
+    { immediate: true },
 );
 
 const segments = computed(() => {
@@ -150,12 +153,7 @@ function getCursorPositions(
     for (let i = 0; i < segmentIndexInt; i++) {
         const segment = segments.value[i];
         if (segment === undefined) continue;
-        statePos += segment.text.length;
-        // If we're dealing with a reference, we need to add 2 for the { and }
-        if (segment.isVariable) {
-            statePos += 2;
-            if (segment.discriminator !== undefined) statePos += segment.discriminator.length;
-        }
+        statePos += segment.isVariable ? segment.raw.length : segment.text.length;
     }
     statePos += textOffset;
     visualPos += textOffset;
@@ -166,7 +164,8 @@ function getCursorPositions(
         // for the node itself however, there is an extra space added to the front by the template engine
         // so that already accounts for the preceding {, the ending } should only be added if we're at the end of the node
         visualPos -= 1; // for the visual pos, the space is however ignored when doing the move forward by 1 character
-        if (segment.isVariable && segment.discriminator !== undefined) statePos += segment.discriminator.length;
+        // the discriminator and prefix are part of the state text, but are not shown
+        if (segment.isVariable) statePos += segment.raw.length - segment.text.length - 2;
         if ((text === " " || isRemove) && textOffset === textNode.textContent.length) {
             // if we're at the end of the node and we add a space, we want to go to the next segment,
             // so we add 1 as if the ending } was handled
@@ -249,7 +248,7 @@ function getImage(shapeId: GlobalId): string {
     if (local === undefined) return "";
     const shape = getShape(local);
     if (shape === undefined || shape.type !== "assetrect") return "";
-    return getImageSrcFromHash((shape as IAsset).assetHash);
+    return getImageSrcFromHash((shape as IAsset).assetHash.value);
 }
 </script>
 
@@ -268,6 +267,7 @@ function getImage(shapeId: GlobalId): string {
                     v-if="segment.isVariable"
                     class="reference"
                     :class="{ incomplete: segment.ref === undefined }"
+                    :title="getVariableProblem(segment)"
                     :data-offset="index"
                 >
                     <img v-if="segment.image" :src="segment.image" />
@@ -323,16 +323,17 @@ function getImage(shapeId: GlobalId): string {
         border: none;
         flex: 1 1 auto;
         white-space: pre-wrap;
-
-        display: flex;
-        align-items: center;
+        overflow-wrap: anywhere;
+        min-width: 0;
 
         min-height: 24px;
 
         .reference {
-            display: flex;
+            display: inline-flex;
             align-items: center;
+            vertical-align: middle;
             white-space: normal;
+            margin: 1px 0;
 
             border: solid 1px rgb(255, 168, 191);
             border-radius: 0.5rem;

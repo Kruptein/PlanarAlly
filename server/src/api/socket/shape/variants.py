@@ -4,7 +4,7 @@ from pydantic import TypeAdapter
 
 from .... import auth
 from ....api.helpers import _send_game
-from ....api.models.shape.variants import ApiVariantIdentifier, ApiAddVariant, ApiCreateVariant
+from ....api.models.shape.variants import ApiAddVariant, ApiCreateVariant, ApiVariantIdentifier
 from ....api.socket.constants import GAME_NS
 from ....api.socket.shape.utils import get_owner_sids, get_shape_or_none
 from ....app import app, sio
@@ -34,7 +34,7 @@ async def create_shape_variant(sid: str, raw_data: Any):
         width=data.width,
     )
 
-    for psid in get_owner_sids(pr, shape):
+    for psid in get_owner_sids(shape):
         await _send_game(
             "Shape.Variants.Add",
             ApiAddVariant(**raw_data, assetHash=new_variant.asset.file_hash, id=new_variant.id),
@@ -65,7 +65,7 @@ async def update_shape_variant(sid: str, raw_data: Any):
     variant.height = data.height
     variant.save()
 
-    for psid in get_owner_sids(pr, shape, skip_sid=sid):
+    for psid in get_owner_sids(shape, skip_sid=sid):
         await _send_game(
             "Shape.Variants.Update",
             raw_data,
@@ -94,7 +94,7 @@ async def remove_shape_variant(sid: str, raw_data: Any):
 
     variant.delete_instance()
 
-    for psid in get_owner_sids(pr, shape, skip_sid=sid):
+    for psid in get_owner_sids(shape, skip_sid=sid):
         await _send_game(
             "Shape.Variants.Remove",
             raw_data,

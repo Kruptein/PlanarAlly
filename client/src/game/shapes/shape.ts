@@ -1,4 +1,5 @@
 import clamp from "lodash/clamp";
+import { markRaw } from "vue";
 
 import { g2l, g2lx, g2ly, g2lz, getUnitDistance } from "../../core/conversions";
 import { addP, cloneP, equalsP, subtractP, toArrayP, toGP, Vector } from "../../core/geometry";
@@ -21,6 +22,7 @@ import { LayerName } from "../models/floor";
 import type { Floor, FloorId } from "../models/floor";
 import type { ShapeOptions } from "../models/shapes";
 import { polygon2path } from "../rendering/basic";
+import { renderingState } from "../rendering/state";
 import { accessSystem } from "../systems/access";
 import { auraSystem } from "../systems/auras";
 import type { CharacterId } from "../systems/characters/models";
@@ -32,7 +34,6 @@ import { getProperties } from "../systems/properties/state";
 import type { ShapeProperties } from "../systems/properties/types";
 import { VisionBlock } from "../systems/properties/types";
 import { locationSettingsState } from "../systems/settings/location/state";
-import { playerSettingsState } from "../systems/settings/players/state";
 import { trackerSystem } from "../systems/trackers";
 import type { BehindPatch } from "../vision/state";
 import { TriangulationTarget, visionState } from "../vision/state";
@@ -134,6 +135,9 @@ export abstract class Shape implements IShape {
         },
         properties?: Partial<ShapeProperties>,
     ) {
+        // Shapes are not reactive, a Vue proxy would break private fields and identity checks against the raw shape
+        // Shapes also tend to have a lot of data that hampers performance when proxied
+        markRaw(this);
         this._refPoint = refPoint;
         this.id = options?.id ?? generateLocalId(this, options?.uuid);
         this.strokeWidth = options?.strokeWidth ?? 5;
@@ -221,7 +225,7 @@ export abstract class Shape implements IShape {
             this._behindPatches = behindPatches;
             this.recalcVisionBbox();
         }
-        if (this._visionPath === undefined || floorIteration != this.floorIteration || visionAltered) {
+        if (this._visionPath === undefined || floorIteration !== this.floorIteration || visionAltered) {
             this._visionPath = polygon2path(this._visionPolygon);
             this.floorIteration = floorIteration;
         }
@@ -281,6 +285,15 @@ export abstract class Shape implements IShape {
         this.layer?.enterLayer(this);
     }
 
+    unsetLayer(): void {
+        for (const { shape } of this._dependentShapes) {
+            shape.unsetLayer();
+        }
+        this.layer?.exitLayer(this);
+        this.floorId = undefined;
+        this.layerName = undefined;
+    }
+
     getPositionRepresentation(): { angle: number; points: [number, number][] } {
         return { angle: this.angle, points: [toArrayP(this.refPoint)] };
     }
@@ -291,6 +304,8 @@ export abstract class Shape implements IShape {
         this._refPoint = toGP(position.points[0]!);
         this._center = this.__center();
         this.angle = position.angle;
+        // Shapes that are not placed have no vision or light state to update
+        if (this.floorId === undefined) return;
         this.resetVisionIteration();
         this.updateShapeVision(false, false);
 
@@ -406,7 +421,7 @@ export abstract class Shape implements IShape {
         }
 
         const center = g2l(customScale?.center ?? this.center);
-        const pixelRatio = playerSettingsState.devicePixelRatio.value;
+        const pixelRatio = renderingState.pixelRatio.value;
 
         ctx.setTransform(pixelRatio, 0, 0, pixelRatio, center.x * pixelRatio, center.y * pixelRatio);
         ctx.rotate(this.angle);
@@ -421,7 +436,7 @@ export abstract class Shape implements IShape {
      * @param lightRevealRender - see `draw`, only the transform should be reset if this is true
      */
     drawPost(ctx: CanvasRenderingContext2D, lightRevealRender: boolean): void {
-        const pixelRatio = playerSettingsState.devicePixelRatio.value;
+        const pixelRatio = renderingState.pixelRatio.value;
         ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
 
         if (lightRevealRender) return;

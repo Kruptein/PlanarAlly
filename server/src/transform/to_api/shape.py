@@ -13,7 +13,7 @@ def transform_shape(shape: Shape, pr: PlayerRoom) -> ApiShapeSubType:
     edit_access = has_ownership(shape, pr, edit=True)
 
     # Access checks
-    tracker_query = shape.trackers
+    tracker_query = shape.trackers.order_by(Tracker.index)
     aura_query = shape.auras
     name = shape.name
     if not edit_access:
@@ -30,6 +30,7 @@ def transform_shape(shape: Shape, pr: PlayerRoom) -> ApiShapeSubType:
         for n in shape.notes
         if n.note.creator == pr.player or any((not a.user or a.user == pr.player) and a.can_view for a in n.note.access)
     ]
+    character = shape.character
     variants = None
     if edit_access and shape.type_ == "assetrect":
         assetrect = shape.assetrect_set.get()
@@ -64,10 +65,10 @@ def transform_shape(shape: Shape, pr: PlayerRoom) -> ApiShapeSubType:
         is_teleport_zone=shape.is_teleport_zone,
         group=None if shape.group is None else shape.group.uuid,
         owners=owners,
-        custom_data=custom_data,
+        custom_data=[] if not edit_access else custom_data,
         trackers=trackers,
         auras=auras,
-        character=shape.character_id,
+        character=None if character is None else character.id,
         odd_hex_orientation=shape.odd_hex_orientation,
         size_x=shape.size_x,
         size_y=shape.size_y,

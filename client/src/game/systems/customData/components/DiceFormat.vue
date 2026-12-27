@@ -3,12 +3,10 @@ import { computed } from "vue";
 
 import type { ApiShapeCustomDataDiceExpression } from "../../../../apiTypes";
 import type { LocalId } from "../../../../core/id";
-import { ToolName } from "../../../models/tools";
-import { activateTool } from "../../../tools/tools";
-import { diceSystem } from "../../dice";
+import { prefillDiceTool } from "../../dice/prefill";
 import { selectedState } from "../../selected/state";
 import type { ElementId } from "../types";
-import { getVariableSegments } from "../utils";
+import { getVariableProblem, getVariableSegments } from "../utils";
 
 const { element, shapeFocus } = defineProps<{
     element: ApiShapeCustomDataDiceExpression & { id: ElementId };
@@ -19,23 +17,8 @@ const segments = computed(() => {
     return getVariableSegments(element.value, shapeFocus ?? selectedState.reactive.focus);
 });
 
-async function loadRoll(): Promise<void> {
-    if (!diceSystem.isLoaded) await diceSystem.loadSystems();
-    activateTool(ToolName.Dice);
-    // We need a short timeout when loading the dice tool for the first time
-    await new Promise((resolve) => setTimeout(resolve, 100));
-    diceSystem.setInput(
-        segments.value
-            .filter((segment) => !segment.isVariable || segment.ref !== undefined)
-            .map((segment) =>
-                segment.isVariable
-                    ? segment.discriminator !== undefined
-                        ? `{[${segment.discriminator}]${segment.ref!.name}}`
-                        : segment.ref!.value
-                    : segment.text,
-            )
-            .join(" "),
-    );
+function loadRoll(): void {
+    prefillDiceTool(element.value, shapeFocus ?? selectedState.reactive.focus);
 }
 </script>
 
@@ -45,8 +28,8 @@ async function loadRoll(): Promise<void> {
             <span
                 v-if="segment.isVariable"
                 class="variable"
-                :class="{ unknown: segment.ref === undefined }"
-                :title="segment.ref?.value.toString() ?? 'Unknown'"
+                :class="{ unknown: segment.matches.length === 0, ambiguous: segment.matches.length > 1 }"
+                :title="getVariableProblem(segment) ?? segment.ref?.value.toString()"
             >
                 {{ segment.text }}
             </span>
@@ -58,14 +41,22 @@ async function loadRoll(): Promise<void> {
 
 <style scoped lang="scss">
 .variable {
+    display: inline-block;
     background-color: rgba(255, 168, 191, 0.5);
-    padding: 0.25rem 0.5rem;
-    margin: 0 0.25rem;
+    padding: 0.125rem 0.5rem;
+    margin: 0.125rem 0.25rem;
+    overflow-wrap: anywhere;
     border-radius: 0.5rem;
     font-weight: bold;
 
     &.unknown {
         text-decoration: line-through;
+    }
+
+    &.ambiguous {
+        background-color: rgba(255, 190, 90, 0.6);
+        text-decoration: underline wavy rgba(190, 90, 0, 1);
+        cursor: help;
     }
 }
 

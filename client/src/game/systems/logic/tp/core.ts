@@ -5,7 +5,7 @@ import type { LocalId, GlobalId } from "../../../../core/id";
 import { sendRequest } from "../../../api/emits/logic";
 import { sendSetPlayersPosition } from "../../../api/emits/players";
 import { requestShapeInfo, sendShapesMove } from "../../../api/emits/shape/core";
-import { getShape, getLocalId, getGlobalId } from "../../../id";
+import { getShape, getPlacedId, getGlobalId } from "../../../id";
 import { LayerName } from "../../../models/floor";
 import { Role } from "../../../models/role";
 import { accessSystem } from "../../access";
@@ -82,7 +82,7 @@ export async function teleport(fromZone: LocalId, toZone: GlobalId, transfers?: 
 
     const activeLocation = locationSettingsState.raw.activeLocation;
     let targetLocation = activeLocation;
-    const tpTargetId = getLocalId(toZone);
+    const tpTargetId = getPlacedId(toZone);
     const targetShape = tpTargetId === undefined ? undefined : getShape(tpTargetId);
     let center = targetShape?.center;
     let floor = targetShape?.floor?.name;

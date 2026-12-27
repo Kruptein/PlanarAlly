@@ -17,6 +17,7 @@ from ..models.floor.background import FloorBackgroundSet
 from ..models.floor.type import FloorTypeSet
 from ..models.floor.visible import FloorVisibleSet
 from ..models.helpers import missing_to_none
+from .shape_subscriptions import send_unavailable_to_subscribers
 
 
 @sio.on("Floor.Create", namespace=GAME_NS)
@@ -49,6 +50,7 @@ async def remove_floor(sid: str, floor_name: str):
 
     floor = Floor.get(location=pr.active_location, name=floor_name)
     floor.delete_instance(recursive=True)
+    await send_unavailable_to_subscribers()
 
     await _send_game(
         "Floor.Remove",

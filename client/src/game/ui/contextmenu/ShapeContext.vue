@@ -15,11 +15,13 @@ import { locationStore } from "../../../store/location";
 import { requestSpawnInfo } from "../../api/emits/location";
 import { sendShapeTemplateAdd } from "../../api/emits/shape/asset";
 import { sendShapePositionUpdate, sendShapesMove } from "../../api/emits/shape/core";
+import { sendShapeMirrored } from "../../api/emits/shape/options";
 import { getGlobalId, getShape } from "../../id";
 import type { ILayer } from "../../interfaces/layer";
 import type { IShape } from "../../interfaces/shape";
 import { IAsset } from "../../interfaces/shapes/asset";
 import type { Floor, LayerName } from "../../models/floor";
+import { ToolMode } from "../../models/tools";
 import { fromSystemForm, instantiateCompactForm } from "../../shapes/transformations";
 import { deleteShapes } from "../../shapes/utils";
 import { accessSystem } from "../../systems/access";
@@ -28,6 +30,9 @@ import { floorSystem } from "../../systems/floors";
 import { floorState } from "../../systems/floors/state";
 import { gameState } from "../../systems/game/state";
 import { groupSystem } from "../../systems/groups";
+import { initiativeSystem } from "../../systems/initiative";
+import { initiativeState } from "../../systems/initiative/state";
+import { openInitiativeDialog } from "../../systems/initiative/ui";
 import { markerSystem } from "../../systems/markers";
 import { markerState } from "../../systems/markers/state";
 import { NoteManagerMode } from "../../systems/notes/types";
@@ -40,7 +45,7 @@ import { selectedState } from "../../systems/selected/state";
 import { locationSettingsState } from "../../systems/settings/location/state";
 import { uiState } from "../../systems/ui/state";
 import { moveFloor, moveLayer } from "../../temp";
-import { initiativeStore } from "../initiative/state";
+import { activeToolMode } from "../../tools/tools";
 import { layerTranslationMapping } from "../translations";
 
 import { shapeContextLeft, shapeContextTop, showShapeContextMenu } from "./state";
@@ -125,22 +130,22 @@ async function addToInitiative(): Promise<boolean> {
     for (const shape of selection) {
         const groupId = groupSystem.getGroupId(shape.id);
         if (!groupInitiatives || groupId === undefined || !groupsProcessed.has(groupId)) {
-            initiativeStore.addInitiative(shape.id, groupInitiatives && groupId !== undefined);
+            initiativeSystem.addInitiative(shape.id, groupInitiatives && groupId !== undefined);
             groupsProcessed.add(groupId);
         }
     }
-    initiativeStore.show(true, true);
+    openInitiativeDialog(true);
     return true;
 }
 
 function getInitiativeWord(): string {
     const selection = selectedState.raw.selected;
     if (selection.size === 1) {
-        return initiativeStore.state.locationData.some((i) => i.localId === [...selection][0])
+        return initiativeState.reactive.locationData.some((i) => i.localId === [...selection][0])
             ? t("game.ui.selection.ShapeContext.show_initiative")
             : t("game.ui.selection.ShapeContext.add_initiative");
     } else {
-        return [...selection].every((shape) => initiativeStore.state.locationData.some((i) => i.localId === shape))
+        return [...selection].every((shape) => initiativeState.reactive.locationData.some((i) => i.localId === shape))
             ? t("game.ui.selection.ShapeContext.show_initiative")
             : t("game.ui.selection.ShapeContext.add_all_initiative");
     }
@@ -350,7 +355,6 @@ function createCharacter(): boolean {
     if (shape === undefined || shape.character !== undefined) return false;
     const data: CharacterCreate = {
         shape: getGlobalId(selectedId)!,
-        name: getProperties(selectedId)!.name,
     };
     sendCreateCharacter(data);
     return true;
@@ -460,6 +464,17 @@ async function _expandSelection(): Promise<boolean> {
     return true;
 }
 
+function mirrorShape(): boolean {
+    const shape = getShape(selectedState.reactive.focus!);
+    if (shape === undefined) return false;
+    const mirrored = !(shape.options.mirrored ?? false);
+    shape.options.mirrored = mirrored;
+    const uuid = getGlobalId(shape.id);
+    if (uuid) sendShapeMirrored({ shape: uuid, value: mirrored });
+    shape.invalidate(true);
+    return true;
+}
+
 const activeLayer = floorState.currentLayer as ComputedRef<ILayer>;
 const activeLocation = toRef(locationSettingsState.reactive, "activeLocation");
 const currentFloorIndex = toRef(floorState.reactive, "floorIndex");
@@ -563,6 +578,18 @@ const sections = computed(() => {
             subitems: groupsSection,
         },
     ];
+
+    if (
+        hasSingleSelection.value &&
+        isOwned.value &&
+        getShape(selectedState.reactive.focus!)?.type === "assetrect" &&
+        activeToolMode.value === ToolMode.Build
+    ) {
+        rootGroupA.push({
+            title: t("game.ui.selection.ShapeContext.mirror"),
+            action: mirrorShape,
+        });
+    }
 
     if (hasSingleSelection.value) {
         const selection = selectedState.reactive.focus!;

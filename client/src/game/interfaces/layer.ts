@@ -34,14 +34,15 @@ export interface ILayer {
     getShapes: (options: { onlyInView: boolean }) => readonly IShape[];
     hide: () => void;
     invalidate: (skipLightUpdate: boolean) => void;
-    updateView: () => void;
+    updateView: (options?: { force?: boolean }) => void;
     isValid: () => boolean;
     moveShapeOrder: (shape: IShape, destinationIndex: number, sync: SyncMode) => void;
     pushShapes: (...shapes: IShape[]) => void;
     removeShape: (shape: IShape, options: { sync: SyncMode; recalculate: boolean; dropShapeId: boolean }) => boolean;
     enterLayer: (shape: IShape) => void;
     exitLayer: (shape: IShape) => void;
-    resize: (width: number, height: number) => void;
+    resize: () => void;
+    updatePixelRatio: () => void;
     setServerShapes: (shapes: ApiShape[]) => Promise<void>;
     setShapes: (...shapes: IShape[]) => void;
     show: () => void;

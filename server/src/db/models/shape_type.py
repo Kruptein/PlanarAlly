@@ -23,10 +23,9 @@ class ShapeType(BaseDbModel):
         """
         Used for special shapes that need extra behaviour after being created.
         """
-        pass
 
     def as_pydantic(self, shape: ApiCoreShape) -> ApiShape:
-        raise Exception(f"{self.__class__.__name__} has no pydantic model")
+        raise Exception(f"{self.__class__.__name__} has no pydantic model")  # noqa: TRY002
 
     def get_center_offset(self) -> tuple[float, float]:
         return 0, 0
@@ -34,7 +33,12 @@ class ShapeType(BaseDbModel):
     def set_location(self, points: list[tuple[float, float]]) -> None:
         logger.error("Attempt to set location on shape without location info")
 
+    def translate(self, dx: float, dy: float) -> None:
+        """Moves the points that are stored in absolute coordinates along with the shape."""
+
     def make_copy(self, new_shape: Shape):
         table = type(self)
         _dict = model_to_dict(self, exclude=[table.shape])
+        # Note that this only works if the dict contains NO other foreign tables (e.g. AssetRect)
+        # A subtype has to override this method if it has a more complicated setup
         table.create(shape=new_shape, **_dict)

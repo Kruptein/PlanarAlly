@@ -85,9 +85,14 @@ export function addShape(
     mode: SystemInformMode,
     dependents?: readonly DepShape[],
 ): IShape | undefined {
-    const layer = floorSystem.getLayer(floorSystem.getFloor({ id: shape.floor })!, shape.layer)!;
+    const { placement } = shape;
+    let layer: ILayer | undefined;
+    if (placement !== undefined) {
+        const floor = floorSystem.getFloor({ id: placement.floor });
+        if (floor !== undefined) layer = floorSystem.getLayer(floor, placement.layer);
+    }
     if (layer === undefined) {
-        console.log(`Shape with unknown layer ${shape.floor}/${shape.layer} could not be added`);
+        console.log(`Shape with unknown layer ${placement?.floor}/${placement?.layer} could not be added`);
         return;
     }
     const sh = instantiateCompactForm(shape, mode, (newShape) =>

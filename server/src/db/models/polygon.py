@@ -24,3 +24,6 @@ class Polygon(ShapeType):
     def set_location(self, points: list[tuple[float, float]]) -> None:
         self.vertices = json.dumps(points)
         self.save()
+
+    def translate(self, dx: float, dy: float) -> None:
+        self.set_location([(x + dx, y + dy) for x, y in json.loads(self.vertices)])

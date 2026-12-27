@@ -1,9 +1,6 @@
-import { computed } from "vue";
-
 import { BiArrMap } from "../../../core/biArrMap";
 import type { LocalId } from "../../../core/id";
 import { buildState } from "../../../core/systems/state";
-import { knownId } from "../../id";
 
 import { type ClientNote, type NoteId, NoteManagerMode } from "./types";
 
@@ -23,6 +20,7 @@ interface ReactiveNoteState {
     shapeFilter: LocalId | undefined;
 
     notes: Map<NoteId, ClientNote>;
+    // Only the shapes in the current location
     shapeNotes: BiArrMap<LocalId, NoteId>;
 }
 
@@ -55,15 +53,4 @@ const state = buildState<ReactiveNoteState, NonReactiveNoteState>(
     },
 );
 
-export const noteState = {
-    ...state,
-    localShapeNotes: computed(
-        () =>
-            new BiArrMap(
-                // temp-fix for vue iterator method breaking
-                Iterator.from(state.reactive.shapeNotes.entries1())
-                    .filter(([shapeId]) => knownId(shapeId))
-                    .flatMap(([shapeId, notes]) => notes.map((noteId) => [noteId, shapeId])),
-            ),
-    ),
-};
+export const noteState = { ...state };

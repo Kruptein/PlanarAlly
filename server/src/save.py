@@ -15,14 +15,14 @@ When writing migrations make sure that these things are respected:
 - It's often a good idea to start the server with a clean save and use `.schema <table_name>` in sqlite to get the exact schema output that a clean save creates
 """
 
-SAVE_VERSION = 119
+SAVE_VERSION = 126
 
 import asyncio
 import json
 import secrets
 import shutil
 import sys
-from datetime import datetime
+from datetime import UTC, datetime
 from uuid import uuid4
 
 from playhouse.sqlite_ext import SqliteExtDatabase
@@ -899,6 +899,109 @@ def upgrade(
         # Add Asset.kind_specific_data
         with db.atomic():
             db.execute_sql('ALTER TABLE "asset" ADD COLUMN "kind_specific_data" BLOB DEFAULT NULL')
+    elif version == 119:
+        # Stats timestamps and last_export_date were naive local times. Store them as naive UTC.
+        def to_utc_naive(value) -> str:
+            if isinstance(value, bytes):
+                value = value.decode()
+            parsed = value if isinstance(value, datetime) else datetime.fromisoformat(value)
+            parsed = parsed.astimezone(UTC)
+            return parsed.strftime("%Y-%m-%d %H:%M:%S.%f")
+
+        with db.atomic():
+            for row_id, timestamp in db.execute_sql("SELECT id, timestamp FROM stats").fetchall():
+                db.execute_sql("UPDATE stats SET timestamp = ? WHERE id = ?", (to_utc_naive(timestamp), row_id))
+            export_date = db.execute_sql("SELECT last_export_date FROM constants").fetchone()
+            if export_date is not None and export_date[0] is not None:
+                db.execute_sql("UPDATE constants SET last_export_date = ?", (to_utc_naive(export_date[0]),))
+    elif version == 120:
+        with db.atomic():
+            shape_id_counter = {}
+            db.execute_sql('ALTER TABLE "tracker" ADD COLUMN "index" INTEGER DEFAULT 0')
+            for row_id, shape_id in db.execute_sql('SELECT "uuid", "shape_id" FROM tracker').fetchall():
+                shape_id_counter[shape_id] = shape_id_counter.get(shape_id, 0) + 1
+                db.execute_sql('UPDATE tracker SET "index" = ? WHERE uuid = ?', (shape_id_counter[shape_id], row_id))
+    elif version == 121:
+        # Character refactor: a Character refers to its Shape and derives its name and asset from it
+        with db.atomic():
+            # Shape.character allowed multiple shapes per character, the first shape was the one in use
+            character_data = db.execute_sql(
+                'SELECT c.id, c.campaign_id, (SELECT s.uuid FROM shape s WHERE s.character_id = c.id ORDER BY s.rowid LIMIT 1) FROM "character" c'
+            ).fetchall()
+            unlinked_shapes = db.execute_sql(
+                "SELECT COUNT(*) FROM shape s WHERE s.character_id IS NOT NULL AND s.rowid != (SELECT MIN(s2.rowid) FROM shape s2 WHERE s2.character_id = s.character_id)"
+            ).fetchone()[0]
+
+            db.execute_sql('DROP TABLE "character"')
+            db.execute_sql(
+                'CREATE TABLE IF NOT EXISTS "character" ("id" INTEGER NOT NULL PRIMARY KEY, "shape_id" TEXT NOT NULL, "campaign_id" INTEGER, FOREIGN KEY ("shape_id") REFERENCES "shape" ("uuid") ON DELETE CASCADE, FOREIGN KEY ("campaign_id") REFERENCES "room" ("id") ON DELETE SET NULL)'
+            )
+            db.execute_sql('CREATE UNIQUE INDEX "character_shape_id" ON "character" ("shape_id")')
+            db.execute_sql('CREATE INDEX "character_campaign_id" ON "character" ("campaign_id")')
+
+            db.execute_sql("CREATE TEMPORARY TABLE _shape_121 AS SELECT * FROM shape")
+            db.execute_sql("DROP TABLE shape")
+            db.execute_sql(
+                'CREATE TABLE IF NOT EXISTS "shape" ("uuid" TEXT NOT NULL PRIMARY KEY, "layer_id" INTEGER, "type_" TEXT NOT NULL, "x" REAL NOT NULL, "y" REAL NOT NULL, "name" TEXT, "name_visible" INTEGER NOT NULL, "fill_colour" TEXT NOT NULL, "stroke_colour" TEXT NOT NULL, "vision_obstruction" INTEGER NOT NULL, "movement_obstruction" INTEGER NOT NULL, "draw_operator" TEXT NOT NULL, "index" INTEGER NOT NULL, "options" TEXT, "badge" INTEGER NOT NULL, "show_badge" INTEGER NOT NULL, "default_edit_access" INTEGER NOT NULL, "default_vision_access" INTEGER NOT NULL, "is_invisible" INTEGER NOT NULL, "is_defeated" INTEGER NOT NULL, "default_movement_access" INTEGER NOT NULL, "is_locked" INTEGER NOT NULL, "angle" REAL NOT NULL, "stroke_width" INTEGER NOT NULL, "group_id" TEXT, "ignore_zoom_size" INTEGER NOT NULL, "is_door" INTEGER NOT NULL, "is_teleport_zone" INTEGER NOT NULL, "odd_hex_orientation" INTEGER NOT NULL, "size_x" INTEGER NOT NULL, "size_y" INTEGER NOT NULL, "show_cells" INTEGER NOT NULL, "cell_fill_colour" TEXT, "cell_stroke_colour" TEXT, "cell_stroke_width" INTEGER, FOREIGN KEY ("layer_id") REFERENCES "layer" ("id") ON DELETE CASCADE, FOREIGN KEY ("group_id") REFERENCES "group" ("uuid") ON DELETE SET NULL)'
+            )
+            db.execute_sql('CREATE INDEX "shape_layer_id" ON "shape" ("layer_id")')
+            db.execute_sql('CREATE INDEX "shape_group_id" ON "shape" ("group_id")')
+            db.execute_sql(
+                'INSERT INTO shape (uuid, layer_id, type_, x, y, name, name_visible, fill_colour, stroke_colour, vision_obstruction, movement_obstruction, draw_operator, "index", options, badge, show_badge, default_edit_access, default_vision_access, is_invisible, is_defeated, default_movement_access, is_locked, angle, stroke_width, group_id, ignore_zoom_size, is_door, is_teleport_zone, odd_hex_orientation, size_x, size_y, show_cells, cell_fill_colour, cell_stroke_colour, cell_stroke_width) SELECT uuid, layer_id, type_, x, y, name, name_visible, fill_colour, stroke_colour, vision_obstruction, movement_obstruction, draw_operator, "index", options, badge, show_badge, default_edit_access, default_vision_access, is_invisible, is_defeated, default_movement_access, is_locked, angle, stroke_width, group_id, ignore_zoom_size, is_door, is_teleport_zone, odd_hex_orientation, size_x, size_y, show_cells, cell_fill_colour, cell_stroke_colour, cell_stroke_width FROM _shape_121'
+            )
+            db.execute_sql("DROP TABLE _shape_121")
+
+            dropped_characters = 0
+            for character_id, campaign_id, shape_id in character_data:
+                if shape_id is None:
+                    dropped_characters += 1
+                    continue
+                db.execute_sql(
+                    'INSERT INTO "character" (id, shape_id, campaign_id) VALUES (?, ?, ?)',
+                    (character_id, shape_id, campaign_id),
+                )
+            if dropped_characters:
+                logger.warning(f"Removed {dropped_characters} character(s) without an associated shape")
+            if unlinked_shapes:
+                logger.warning(f"Unlinked {unlinked_shapes} duplicate shape(s) from their character")
+    elif version == 122:
+        # Add read/write access levels to shape and room datablocks
+        with db.atomic():
+            db.execute_sql('ALTER TABLE "shape_data_block" ADD COLUMN "read_access" TEXT NOT NULL DEFAULT \'owner\'')
+            db.execute_sql('ALTER TABLE "shape_data_block" ADD COLUMN "write_access" TEXT NOT NULL DEFAULT \'owner\'')
+            db.execute_sql('ALTER TABLE "room_data_block" ADD COLUMN "read_access" TEXT NOT NULL DEFAULT \'room\'')
+            db.execute_sql('ALTER TABLE "room_data_block" ADD COLUMN "write_access" TEXT NOT NULL DEFAULT \'room\'')
+            # The unique (source, name, owner) index was only created in migrations, not on new saves
+            for table, owner in (
+                ("shape_data_block", "shape_id"),
+                ("room_data_block", "room_id"),
+                ("user_data_block", "user_id"),
+            ):
+                removed = db.execute_sql(
+                    f'DELETE FROM "{table}" WHERE id NOT IN (SELECT MIN(id) FROM "{table}" GROUP BY source, name, {owner})'
+                ).rowcount
+                if removed:
+                    logger.warning(f"Removed {removed} duplicate {table} row(s)")
+                db.execute_sql(f'DROP INDEX IF EXISTS "{table}_keys"')
+                db.execute_sql(
+                    f'CREATE UNIQUE INDEX IF NOT EXISTS "{table}_source_name_{owner}" ON "{table}" ("source", "name", "{owner}")'
+                )
+    elif version == 123:
+        with db.atomic():
+            db.execute_sql('ALTER TABLE "stats" ADD COLUMN "session_id" TEXT DEFAULT NULL')
+            db.execute_sql('CREATE INDEX IF NOT EXISTS "stats_timestamp" ON "stats" ("timestamp")')
+            db.execute_sql(
+                'CREATE INDEX IF NOT EXISTS "stats_campaign_id_user_id_timestamp" ON "stats" ("campaign_id", "user_id", "timestamp")'
+            )
+            db.execute_sql('CREATE INDEX IF NOT EXISTS "stats_session_id" ON "stats" ("session_id")')
+    elif version == 124:
+        with db.atomic():
+            db.execute_sql('ALTER TABLE "mod" ADD COLUMN "mod_api" TEXT DEFAULT NULL')
+            db.execute_sql('ALTER TABLE "mod" ADD COLUMN "dependency_ranges" TEXT NOT NULL DEFAULT \'{}\'')
+            db.execute_sql('ALTER TABLE "mod_room" ADD COLUMN "forced" INTEGER NOT NULL DEFAULT 0')
+    elif version == 125:
+        with db.atomic():
+            db.execute_sql('ALTER TABLE "mod" DROP COLUMN "api_schema"')
     else:
         raise UnknownVersionException(f"No upgrade code for save format {version} was found.")
     inc_save_version(db)

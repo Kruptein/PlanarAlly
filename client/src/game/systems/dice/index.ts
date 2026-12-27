@@ -1,9 +1,12 @@
+import type { DiceThrower } from "@planarally/dice/3d";
 import { SYSTEMS, type Part, type RollResult } from "@planarally/dice/core";
 import type { DeepReadonly } from "vue";
+import { POSITION, useToast } from "vue-toastification";
 
 import { registerSystem } from "../../../core/systems";
 import type { System, SystemClearReason } from "../../../core/systems/models";
 import type { AsyncReturnType } from "../../../core/types";
+import DiceRollToast from "../../ui/toasts/DiceRollToast.vue";
 
 import { diceState } from "./state";
 import { DiceUiState } from "./types";
@@ -13,15 +16,25 @@ const _env = () => import("./environment");
 
 const { mutableReactive: $ } = diceState;
 
+const toast = useToast();
+
 export async function getDiceEnvironment(): Promise<AsyncReturnType<typeof _env>> {
     return await _env();
 }
 
+function withoutSpaces(text: string): string {
+    return text.replaceAll(/\s/g, "");
+}
+
 class DiceSystem implements System {
+    private boxCanvas: HTMLCanvasElement | undefined;
+
     clear(reason: SystemClearReason): void {
         $.result = undefined;
         if (reason !== "full-loading") {
             $.history = [];
+            $.lastRoll = undefined;
+            $.lastRollInput = undefined;
         }
     }
 
@@ -32,11 +45,17 @@ class DiceSystem implements System {
         $.uiState = DiceUiState.Roll;
     }
 
-    addToHistory(roll: RollResult<Part>, player: string, name?: string): string {
-        let rollString = "";
-        for (const part of roll.parts) rollString += ` ${part.input}`;
-        $.history.push({ roll, player, name: name ?? rollString });
-        return rollString;
+    addToHistory(roll: RollResult<Part>, player: string, input?: { display: string; raw?: string }): string {
+        const resolved = roll.parts.map((part) => part.input ?? "").join(" ");
+        const display = input?.display ?? resolved;
+        $.history.push({
+            roll,
+            player,
+            input: display,
+            resolved: withoutSpaces(display) === withoutSpaces(resolved) ? undefined : resolved,
+            rawInput: input?.raw,
+        });
+        return display;
     }
 
     get isLoaded(): boolean {
@@ -51,9 +70,38 @@ class DiceSystem implements System {
         $.systems = { "2d": DX, "3d": DX3 };
     }
 
-    async load3d(canvas?: HTMLCanvasElement): Promise<void> {
+    async load3d(canvas?: HTMLCanvasElement): Promise<DiceThrower> {
         const env = await getDiceEnvironment();
-        await env.loadDiceEnv(canvas);
+        return await env.loadDiceEnv(canvas);
+    }
+
+    setBoxCanvas(canvas: HTMLCanvasElement | undefined): void {
+        this.boxCanvas = canvas;
+    }
+
+    // The thrower matching the player's 3D setting, undefined if 3D dice can't be used and rolls should be 2D
+    async getThrower(): Promise<DiceThrower | undefined> {
+        // The dice box is part of the dice tool UI, while it's hidden the full screen environment is used instead
+        const canvas =
+            diceState.raw.dice3d === "box" && this.boxCanvas?.checkVisibility() === true ? this.boxCanvas : undefined;
+        try {
+            return await this.load3d(canvas);
+        } catch (error) {
+            console.warn("Could not load the 3D dice environment, rolling 2D dice instead", error);
+            return undefined;
+        }
+    }
+
+    showRollToast(player: string, display: string, roll: DeepReadonly<RollResult<Part>>): void {
+        toast(
+            { component: DiceRollToast, props: { player, display, result: roll.result } },
+            {
+                position: POSITION.TOP_RIGHT,
+                icon: false,
+                toastClassName: "dice-roll-toast",
+                onClick: () => this.showResults(roll),
+            },
+        );
     }
 
     getSystem(

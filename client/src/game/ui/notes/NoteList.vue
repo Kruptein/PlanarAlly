@@ -8,7 +8,7 @@ import type { GlobalId } from "../../../core/id";
 import { mostReadable, word2color } from "../../../core/utils";
 import { coreStore } from "../../../store/core";
 import { socket } from "../../api/socket";
-import { getGlobalId, getLocalId } from "../../id";
+import { getGlobalId } from "../../id";
 import { noteState } from "../../systems/notes/state";
 import { NO_FILTER, ACTIVE_FILTER, NO_LINK_FILTER } from "../../systems/notes/types";
 import { type NoteId, NoteManagerMode, type NoteTag } from "../../systems/notes/types";
@@ -139,15 +139,13 @@ function filterToServer<T extends number | string>(value: symbol | T): DefaultNo
 
 async function search(): Promise<void> {
     loading.value = true;
-    const shapes = noteState.raw.shapeFilter ? [noteState.raw.shapeFilter] : filters.shapes;
+    const shapeFilter = noteState.raw.shapeFilter === undefined ? undefined : getGlobalId(noteState.raw.shapeFilter);
+    const shapes = shapeFilter === undefined ? filters.shapes : [shapeFilter];
     const [serverNotes, count] = (await socket.emitWithAck("Note.Search", {
         search: searchFilter.value,
         campaign_filter: filterToServer(filters.rooms[0]!),
         location_filter: filters.locations.map(filterToServer),
-        shape_filter: shapes
-            .map((s) => (typeof s !== "symbol" ? getGlobalId(s) : s))
-            .filter((s) => s !== undefined)
-            .map(filterToServer),
+        shape_filter: shapes.map(filterToServer),
         tag_filter: filters.tags.map(filterToServer),
         search_title: true,
         search_text: false,
@@ -179,11 +177,17 @@ async function updateShapeFilter(): Promise<void> {
         uuid: GlobalId;
         name: string;
         assetHash: string;
+        locationId: number;
+        locationName: string;
     }[];
-    customFilterOptions.shapes = shapeFilters
-        .map(({ uuid, ...s }) => ({ ...s, id: getLocalId(uuid, false)! }))
-        .filter((s) => s.id !== undefined)
-        .sort((a, b) => a.name.localeCompare(b.name));
+    const options = shapeFilters.map(({ uuid, ...s }) => ({ ...s, id: uuid }));
+    // The server only offers shapes in the active location, keep selected shapes from other locations
+    for (const option of customFilterOptions.shapes) {
+        if (filters.shapes.includes(option.id) && !options.some((o) => o.id === option.id)) options.push(option);
+    }
+    customFilterOptions.shapes = options.sort(
+        (a, b) => a.name.localeCompare(b.name) || a.locationName.localeCompare(b.locationName),
+    );
 }
 
 async function updateTagFilter(): Promise<void> {

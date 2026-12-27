@@ -7,8 +7,8 @@ import type { ApiCoreShape } from "../../../../apiTypes";
 import SingleButtonToast from "../../../../core/components/toasts/SingleButtonToast.vue";
 import type { LocalId } from "../../../../core/id";
 import type { Sync } from "../../../../core/models/types";
-import { registerSystem } from "../../../../core/systems";
-import type { ShapeSystem } from "../../../../core/systems/models";
+import { clearExcept, registerSystem } from "../../../../core/systems";
+import type { ShapeSystem, SystemClearReason } from "../../../../core/systems/models";
 import { getGlobalId, getShape } from "../../../id";
 import type { IShape } from "../../../interfaces/shape";
 import type { ServerShapeOptions } from "../../../models/shapes";
@@ -66,10 +66,10 @@ class TeleportZoneSystem implements ShapeSystem<{ enabled: boolean; options?: Te
 
     // CORE
 
-    clear(): void {
+    clear(_reason: SystemClearReason, kept: ReadonlySet<LocalId>): void {
         this.dropState();
-        this.enabled.clear();
-        this.data.clear();
+        clearExcept(this.enabled, kept);
+        clearExcept(this.data, kept);
     }
 
     drop(id: LocalId): void {

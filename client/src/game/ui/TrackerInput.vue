@@ -191,10 +191,6 @@ async function close(force: boolean = false): Promise<void> {
     gap: 15px 5px;
 }
 
-#question {
-    margin-bottom: 20px;
-}
-
 #error {
     color: red;
     margin-bottom: 5px;

@@ -1,20 +1,10 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch, watchEffect } from "vue";
+import { computed, ref, watch } from "vue";
 
 import Modal from "../../core/components/modals/Modal.vue";
 import { i18n } from "../../i18n";
 import type { Aura } from "../systems/auras/models";
-import { playerSettingsState } from "../systems/settings/players/state";
 import type { Tracker } from "../systems/trackers/models";
-
-// eslint-disable-next-line @typescript-eslint/explicit-function-return-type
-const math = () => import("mathjs");
-
-async function evaluateExpression(expression: string): Promise<number> {
-    const { evaluate } = await math();
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-return
-    return evaluate(expression);
-}
 
 const emit = defineEmits<{
     (e: "close", data: { solution: number }): void;
@@ -23,11 +13,9 @@ const props = defineProps<{ tracker: Tracker | Aura | null }>();
 
 const { t } = i18n.global;
 
-const answer = ref<Number | null>(null);
-const modification = ref<Number>(0);
-const originalAnswer = ref<Number | null>(null);
-const answerInput = ref<HTMLInputElement | null>(null);
-const modificationInput = ref<HTMLInputElement | null>(null);
+const answer = ref<number | null>(null);
+const modification = ref<number>(0);
+const originalAnswer = ref<number | null>(null);
 const error = ref("");
 
 const title = computed(() => {
@@ -39,6 +27,7 @@ const question = computed(() => {
         return t("game.ui.selection.SelectionInfo.new_value_NAME", { name: props.tracker.name });
     return "";
 });
+const tracker = computed(() => { return props.tracker as Tracker; });
 
 watch(
     () => props.tracker,
@@ -53,17 +42,9 @@ watch(
         }
     },
 );
-
-watch(
-    originalAnswer,
-    async () => {
-        console.log("originalAnswer: " + JSON.stringify(originalAnswer.value))
-    }
-)
-
-function adjustAnswer(adjustment: Number): void {
+function adjustAnswer(adjustment: number): void {
     if (typeof answer.value === 'number') {
-        const newAnswer = answer.value + adjustment;
+        const newAnswer: number = answer.value + adjustment;
         if (isNaN(newAnswer) || !isFinite(newAnswer)) {
             console.warn('adjustAnswer resulted in invalid answer value: ' + JSON.stringify(newAnswer));
         }
@@ -76,7 +57,10 @@ function adjustAnswer(adjustment: Number): void {
     }
 }
 
-function setAnswer(newAnswer): void {
+
+function setAnswer(newAnswerOrNull: number | null): void {
+    if (newAnswerOrNull === null) return;
+    const newAnswer: number = newAnswerOrNull as number;
     if (typeof answer.value !== 'number') {
         console.warn('setAnswer called with improperly initialized answer: ' + JSON.stringify(answer.value));
         // Set answer anyway, in case we got in a bad state somehow
@@ -89,7 +73,7 @@ function setAnswer(newAnswer): void {
     }
 }
 
-function setModification(newModification): void {
+function setModification(newModification: number): void {
     if (typeof modification.value !== 'number') {
         console.warn('setModification called with improperly initialized modification' + JSON.stringify(modification.value));
     }
@@ -101,12 +85,20 @@ function setModification(newModification): void {
     }
 }
 
-function updateNumericInput(e, callback) {
-    e.target.value = e.target.value.replace(/[^012345689-]\D*/g, '');
-    const asNumber = Number(e.target.value);
+function updateNumericInput(e: Event, callback: (arg0:number) => void) {
+    if (e.target === null) return;
+    const target: HTMLInputElement = e.target as HTMLInputElement;
+    target.value = target.value.replace(/[^012345689-]\D*/g, '');
+    const asNumber = Number(target.value);
     if (typeof asNumber === 'number' && !isNaN(asNumber) && isFinite(asNumber)) {
         callback(asNumber);
     }
+}
+
+function updateSliderInput(e: Event, callback: (arg0:number) => void) {
+    if (e.target === null) return;
+    const target: HTMLInputElement = e.target as HTMLInputElement;
+    callback(Number(target.value));
 }
 
 function reset(): void {
@@ -118,17 +110,21 @@ function reset(): void {
 
 function setError(): void {
     error.value = "Expression could not be evaluated properly.";
-    answer.value = originalAnswer.value;
+    answer.value = originalAnswer === null ? 0 : originalAnswer.value;
 }
 
 async function close(force: boolean = false): Promise<void> {
-    let solution = answer.value;
-    if (typeof answer.value !== "number") {
-        if (!force) return setError();
-        else solution = originalAnswer.value;
+    let solution: number = originalAnswer.value === null ? 0 : originalAnswer.value as number;
+    if (answer.value === null) {
+        setError();
+        if (!force) return;
     }
 
-    emit("close", { solution });
+    if (typeof answer.value === 'number') {
+        solution = answer.value;
+    }
+
+    emit("close", { solution: solution });
     reset();
 }
 
@@ -146,18 +142,18 @@ async function close(force: boolean = false): Promise<void> {
             <!-- style="grid-area: " in element for ease of reading & modification -->
             <div id="question" style="grid-area: question;">{{ question }}</div>
             <div id="error" style="grid-area: error;">{{ error }}</div>
-            <input type="text" ref="answerInput" inputmode="numeric" @input="(e) => updateNumericInput(e, setAnswer)" id="tracker-value-display" :value=answer style="grid-area: answer;"/>
-            <div style="grid-area: maxvalue;">/{{ props.tracker?.maxvalue }}</div>
+            <input type="text" inputmode="numeric" @input="(e) => updateNumericInput(e, setAnswer)" id="tracker-value-display" :value=answer style="grid-area: answer;"/>
+            <div style="grid-area: maxvalue;">/{{ tracker?.maxvalue }}</div>
             <button type="button" @click="setAnswer(0)" style="grid-area: min;"><font-awesome-icon icon="chevron-left" /></button>
             <button type="button" @click="adjustAnswer(-5)" style="grid-area: minus-chunk;">-5</button>
             <button type="button" @click="adjustAnswer(-1)" style="grid-area: decrement;"><font-awesome-icon icon="minus" /></button>
             <button type="button" @click="adjustAnswer(1)" style="grid-area: increment;"><font-awesome-icon icon="plus" /></button>
             <button type="button" @click="adjustAnswer(5)" style="grid-area: add-chunk">+5</button>
-            <button type="button" @click="setAnswer(props.tracker.maxvalue)" style="grid-area: max;"><font-awesome-icon icon="chevron-right" /></button>
+            <button type="button" @click="setAnswer(tracker?.maxvalue)" style="grid-area: max;"><font-awesome-icon icon="chevron-right" /></button>
             <button type="button" @click="setAnswer(originalAnswer)" style="grid-area: reset;"><font-awesome-icon icon="rotate" /></button>
-            <input @input="(e) => setAnswer(Number(e.target.value))" type="range" min="0" :max=props.tracker?.maxvalue :value=answer class="slider" style="grid-area: slider" />
+            <input @input="(e) => updateSliderInput(e,setAnswer)" type="range" min="0" :max=tracker?.maxvalue :value=answer class="slider" style="grid-area: slider" />
             <button type="button" @click="adjustAnswer(-modification)" style="grid-area: sub;"><font-awesome-icon icon="minus" /></button>
-            <input type="text" ref="modificationInput" inputmode="numeric" @input="(e) => setModification(Number(e.target.value))" id="modification" :value=modification style="grid-area: mod;" />
+            <input type="text" inputmode="numeric" @input="(e) => updateNumericInput(e,setModification)" id="modification" :value=modification style="grid-area: mod;" />
             <button type="button" @click="adjustAnswer(modification)" style="grid-area: add;"><font-awesome-icon icon="plus" /></button>
         </div>
         <div class="modal-footer">

@@ -11,6 +11,10 @@ tech changes will usually be stripped from release notes for the public
 
 ## Unreleased
 
+### Changed
+
+- Tracker update modal ux overhaul. Modal now permits multiple ways to input changes to tracker values.
+
 ## [2026.3]
 
 ### Added

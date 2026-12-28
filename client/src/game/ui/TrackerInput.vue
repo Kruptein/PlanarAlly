@@ -27,7 +27,9 @@ const question = computed(() => {
         return t("game.ui.selection.SelectionInfo.new_value_NAME", { name: props.tracker.name });
     return "";
 });
-const tracker = computed(() => { return props.tracker as Tracker; });
+const tracker = computed(() => {
+    return props.tracker as Tracker;
+});
 
 watch(
     () => props.tracker,
@@ -35,67 +37,62 @@ watch(
         if (props.tracker !== null) {
             answer.value = props.tracker.value;
             originalAnswer.value = props.tracker.value;
-        }
-        else if (props.tracker === null) {
+        } else if (props.tracker === null) {
             answer.value = null;
             originalAnswer.value = null;
         }
     },
 );
 function adjustAnswer(adjustment: number): void {
-    if (typeof answer.value === 'number') {
+    if (typeof answer.value === "number") {
         const newAnswer: number = answer.value + adjustment;
         if (isNaN(newAnswer) || !isFinite(newAnswer)) {
-            console.warn('adjustAnswer resulted in invalid answer value: ' + JSON.stringify(newAnswer));
-        }
-        else {
+            console.warn("adjustAnswer resulted in invalid answer value: " + JSON.stringify(newAnswer));
+        } else {
             answer.value = newAnswer;
         }
-    }
-    else {
-        console.warn('adjustAnswer called with improperly initialized answer: ' + JSON.stringify(answer.value));
+    } else {
+        console.warn("adjustAnswer called with improperly initialized answer: " + JSON.stringify(answer.value));
     }
 }
-
 
 function setAnswer(newAnswerOrNull: number | null): void {
     if (newAnswerOrNull === null) return;
     const newAnswer: number = newAnswerOrNull as number;
-    if (typeof answer.value !== 'number') {
-        console.warn('setAnswer called with improperly initialized answer: ' + JSON.stringify(answer.value));
+    if (typeof answer.value !== "number") {
+        console.warn("setAnswer called with improperly initialized answer: " + JSON.stringify(answer.value));
         // Set answer anyway, in case we got in a bad state somehow
     }
-    if (typeof newAnswer !== 'number' || isNaN(newAnswer) || !isFinite(newAnswer)) {
-        console.warn('setAnswer called with invalid : ' + JSON.stringify(newAnswer));
-    }
-    else {
+    if (typeof newAnswer !== "number" || isNaN(newAnswer) || !isFinite(newAnswer)) {
+        console.warn("setAnswer called with invalid : " + JSON.stringify(newAnswer));
+    } else {
         answer.value = newAnswer;
     }
 }
 
 function setModification(newModification: number): void {
-    if (typeof modification.value !== 'number') {
-        console.warn('setModification called with improperly initialized modification' + JSON.stringify(modification.value));
-    }
-    else if (typeof newModification !== 'number' || isNaN(newModification) || !isFinite(newModification)) {
-        console.warn('setModification called with invalid Modification: ' + JSON.stringify(newModification));
-    }
-    else {
+    if (typeof modification.value !== "number") {
+        console.warn(
+            "setModification called with improperly initialized modification" + JSON.stringify(modification.value),
+        );
+    } else if (typeof newModification !== "number" || isNaN(newModification) || !isFinite(newModification)) {
+        console.warn("setModification called with invalid Modification: " + JSON.stringify(newModification));
+    } else {
         modification.value = newModification;
     }
 }
 
-function updateNumericInput(e: Event, callback: (arg0:number) => void) {
+function updateNumericInput(e: Event, callback: (arg0: number) => void): void {
     if (e.target === null) return;
     const target: HTMLInputElement = e.target as HTMLInputElement;
-    target.value = target.value.replace(/[^012345689-]\D*/g, '');
+    target.value = target.value.replace(/[^012345689-]\D*/g, "");
     const asNumber = Number(target.value);
-    if (typeof asNumber === 'number' && !isNaN(asNumber) && isFinite(asNumber)) {
+    if (typeof asNumber === "number" && !isNaN(asNumber) && isFinite(asNumber)) {
         callback(asNumber);
     }
 }
 
-function updateSliderInput(e: Event, callback: (arg0:number) => void) {
+function updateSliderInput(e: Event, callback: (arg0: number) => void): void {
     if (e.target === null) return;
     const target: HTMLInputElement = e.target as HTMLInputElement;
     callback(Number(target.value));
@@ -114,21 +111,19 @@ function setError(): void {
 }
 
 async function close(force: boolean = false): Promise<void> {
-    let solution: number = originalAnswer.value === null ? 0 : originalAnswer.value as number;
+    let solution: number = originalAnswer.value === null ? 0 : (originalAnswer.value as number);
     if (answer.value === null) {
         setError();
         if (!force) return;
     }
 
-    if (typeof answer.value === 'number') {
+    if (typeof answer.value === "number") {
         solution = answer.value;
     }
 
     emit("close", { solution: solution });
     reset();
 }
-
-
 </script>
 
 <template>
@@ -140,24 +135,61 @@ async function close(force: boolean = false): Promise<void> {
         </template>
         <div class="modal-body">
             <!-- style="grid-area: " in element for ease of reading & modification -->
-            <div id="question" style="grid-area: question;">{{ question }}</div>
-            <div id="error" style="grid-area: error;">{{ error }}</div>
-            <input type="text" inputmode="numeric" @input="(e) => updateNumericInput(e, setAnswer)" id="tracker-value-display" :value=answer style="grid-area: answer;"/>
-            <div style="grid-area: maxvalue;">/{{ tracker?.maxvalue }}</div>
-            <button type="button" @click="setAnswer(0)" style="grid-area: min;"><font-awesome-icon icon="chevron-left" /></button>
-            <button type="button" @click="adjustAnswer(-5)" style="grid-area: minus-chunk;">-5</button>
-            <button type="button" @click="adjustAnswer(-1)" style="grid-area: decrement;"><font-awesome-icon icon="minus" /></button>
-            <button type="button" @click="adjustAnswer(1)" style="grid-area: increment;"><font-awesome-icon icon="plus" /></button>
+            <div id="question" style="grid-area: question">{{ question }}</div>
+            <div id="error" style="grid-area: error">{{ error }}</div>
+            <input
+                type="text"
+                inputmode="numeric"
+                @input="(e) => updateNumericInput(e, setAnswer)"
+                id="tracker-value-display"
+                :value="answer"
+                style="grid-area: answer"
+            />
+            <div style="grid-area: maxvalue">/{{ tracker?.maxvalue }}</div>
+            <button type="button" @click="setAnswer(0)" style="grid-area: min">
+                <font-awesome-icon icon="chevron-left" />
+            </button>
+            <button type="button" @click="adjustAnswer(-5)" style="grid-area: minus-chunk">-5</button>
+            <button type="button" @click="adjustAnswer(-1)" style="grid-area: decrement">
+                <font-awesome-icon icon="minus" />
+            </button>
+            <button type="button" @click="adjustAnswer(1)" style="grid-area: increment">
+                <font-awesome-icon icon="plus" />
+            </button>
             <button type="button" @click="adjustAnswer(5)" style="grid-area: add-chunk">+5</button>
-            <button type="button" @click="setAnswer(tracker?.maxvalue)" style="grid-area: max;"><font-awesome-icon icon="chevron-right" /></button>
-            <button type="button" @click="setAnswer(originalAnswer)" style="grid-area: reset;"><font-awesome-icon icon="rotate" /></button>
-            <input @input="(e) => updateSliderInput(e,setAnswer)" type="range" min="0" :max=tracker?.maxvalue :value=answer class="slider" style="grid-area: slider" />
-            <button type="button" @click="adjustAnswer(-modification)" style="grid-area: sub;"><font-awesome-icon icon="minus" /></button>
-            <input type="text" inputmode="numeric" @input="(e) => updateNumericInput(e,setModification)" id="modification" :value=modification style="grid-area: mod;" />
-            <button type="button" @click="adjustAnswer(modification)" style="grid-area: add;"><font-awesome-icon icon="plus" /></button>
+            <button type="button" @click="setAnswer(tracker?.maxvalue)" style="grid-area: max">
+                <font-awesome-icon icon="chevron-right" />
+            </button>
+            <button type="button" @click="setAnswer(originalAnswer)" style="grid-area: reset">
+                <font-awesome-icon icon="rotate" />
+            </button>
+            <input
+                @input="(e) => updateSliderInput(e, setAnswer)"
+                type="range"
+                min="0"
+                :max="tracker?.maxvalue"
+                :value="answer"
+                class="slider"
+                style="grid-area: slider"
+            />
+            <button type="button" @click="adjustAnswer(-modification)" style="grid-area: sub">
+                <font-awesome-icon icon="minus" />
+            </button>
+            <input
+                type="text"
+                inputmode="numeric"
+                @input="(e) => updateNumericInput(e, setModification)"
+                id="modification"
+                :value="modification"
+                style="grid-area: mod"
+            />
+            <button type="button" @click="adjustAnswer(modification)" style="grid-area: add">
+                <font-awesome-icon icon="plus" />
+            </button>
         </div>
         <div class="modal-footer">
-            <button @click="close(true)">{{ t("common.close") }}</button> <!-- I am debating removing this entirely, if we're going the auto-update value approach -->
+            <button @click="close(true)">{{ t("common.close") }}</button>
+            <!-- I am debating removing this entirely, if we're going the auto-update value approach -->
         </div>
     </Modal>
 </template>
@@ -197,7 +229,7 @@ async function close(force: boolean = false): Promise<void> {
     text-align: right;
 }
 
-input[type="text"]{
+input[type="text"] {
     text-align: center;
 }
 </style>

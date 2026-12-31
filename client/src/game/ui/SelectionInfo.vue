@@ -54,14 +54,14 @@ function changeValue(tracker: Tracker | Aura): void {
     activeTracker.value = tracker;
 }
 
-function setValue(data: { solution: number; relativeMode: boolean }): void {
+function setValue(data: { solution: number }): void {
     const tracker = activeTracker.value;
 
     const shapeId = selectedState.raw.focus;
     if (shapeId === undefined || tracker === null) return;
     activeTracker.value = null; // close the modal
 
-    const value = data.relativeMode ? tracker.value + data.solution : data.solution;
+    const value = data.solution;
     if (trackers.value.some((tr) => tr.uuid === tracker.uuid)) {
         trackerSystem.update(shapeId, tracker.uuid as TrackerId, { value }, SERVER_SYNC);
     } else {
@@ -89,7 +89,7 @@ function annotate(note: DeepReadonly<ClientNote>): void {
 
 <template>
     <div>
-        <TrackerInput :tracker="activeTracker" @submit="setValue" @close="activeTracker = null" />
+        <TrackerInput :tracker="activeTracker" @close="setValue" />
         <template v-if="shapeProps">
             <div id="selection-menu">
                 <div>

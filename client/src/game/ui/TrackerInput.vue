@@ -33,7 +33,7 @@ const tracker = computed(() => {
 
 watch(
     () => props.tracker,
-    async () => {
+    () => {
         if (props.tracker !== null) {
             answer.value = props.tracker.value;
             originalAnswer.value = props.tracker.value;
@@ -46,7 +46,7 @@ watch(
 function adjustAnswer(adjustment: number): void {
     if (typeof answer.value === "number") {
         const newAnswer: number = answer.value + adjustment;
-        if (isNaN(newAnswer) || !isFinite(newAnswer)) {
+        if (Number.isNaN(newAnswer) || !Number.isFinite(newAnswer)) {
             console.warn("adjustAnswer resulted in invalid answer value: " + JSON.stringify(newAnswer));
         } else {
             answer.value = newAnswer;
@@ -63,7 +63,7 @@ function setAnswer(newAnswerOrNull: number | null): void {
         console.warn("setAnswer called with improperly initialized answer: " + JSON.stringify(answer.value));
         // Set answer anyway, in case we got in a bad state somehow
     }
-    if (typeof newAnswer !== "number" || isNaN(newAnswer) || !isFinite(newAnswer)) {
+    if (typeof newAnswer !== "number" || Number.isNaN(newAnswer) || !Number.isFinite(newAnswer)) {
         console.warn("setAnswer called with invalid : " + JSON.stringify(newAnswer));
     } else {
         answer.value = newAnswer;
@@ -75,7 +75,7 @@ function setModification(newModification: number): void {
         console.warn(
             "setModification called with improperly initialized modification" + JSON.stringify(modification.value),
         );
-    } else if (typeof newModification !== "number" || isNaN(newModification) || !isFinite(newModification)) {
+    } else if (typeof newModification !== "number" || isNaN(newModification) || !Number.isFinite(newModification)) {
         console.warn("setModification called with invalid Modification: " + JSON.stringify(newModification));
     } else {
         modification.value = newModification;
@@ -87,7 +87,7 @@ function updateNumericInput(e: Event, callback: (arg0: number) => void): void {
     const target: HTMLInputElement = e.target as HTMLInputElement;
     target.value = target.value.replace(/[^012345689-]\D*/g, "");
     const asNumber = Number(target.value);
-    if (typeof asNumber === "number" && !isNaN(asNumber) && isFinite(asNumber)) {
+    if (typeof asNumber === "number" && !isNaN(asNumber) && Number.isFinite(asNumber)) {
         callback(asNumber);
     }
 }
@@ -107,10 +107,10 @@ function reset(): void {
 
 function setError(): void {
     error.value = "Expression could not be evaluated properly.";
-    answer.value = originalAnswer === null ? 0 : originalAnswer.value;
+    answer.value = originalAnswer.value === null ? 0 : originalAnswer.value;
 }
 
-async function close(force: boolean = false): Promise<void> {
+function close(force: boolean = false): void {
     let solution: number = originalAnswer.value === null ? 0 : (originalAnswer.value as number);
     if (answer.value === null) {
         setError();
